@@ -1,34 +1,35 @@
-"""Actualización del MCP de Kortex. 27/11/2026 (v2): FIRMADA.
+"""Actualización del MCP de Kortex. 27/11/2026 (v2): FIRMADA. 21/12/2026 (versión puente): anillo de claves y canal configurables
+desde la configuración de distribución FIRMADA (distribucion.json, dentro del paquete), y aplicación también en stdio.
 
-Canal v2 (el único que lee este cliente; el v1, mcp/version.json, queda congelado y no se lee):
-  <CDN fijo de la web de ingesta>/mcp/v2/manifest.json        el manifiesto, tal cual se firmó
-  <CDN fijo de la web de ingesta>/mcp/v2/manifest.json.sig    firma ECDSA P-256 / SHA-256 (DER, en base64) de los BYTES exactos
-  manifiesto = {esquema: "kortex-mcp-manifest/2", version, publicada, url, sha256, tamano, origen: {commit}, novedades: [...]}
-La clave pública de confianza va DENTRO del paquete (kortex_mcp/clave_publica_mcp.pem; la privada está en KMS y no sale de allí). Sin una
-clave real en ese fichero, el actualizador no ofrece nada.
+Canal (distribucion.json → canal; cambiarlo exige una versión firmada; nunca por entorno ni descargado aparte):
+  <canal.manifiesto>          el manifiesto, tal cual se firmó
+  <canal.manifiesto>.sig      firma ECDSA P-256 / SHA-256 (DER, en base64) de los BYTES exactos (lo que devuelve KMS Sign)
+  manifiesto = {esquema: "kortex-mcp-manifest/2", kid, version, publicada, url, sha256, tamano, origen: {commit}, novedades: [...]}
+El formato es el mismo que entienden las instalaciones 20261209 (que ignoran «kid»): la versión puente es instalable por ellas sin
+cambios en su verificador; desde la puente, «kid» es obligatorio.
 
-Antes de usar ningún campo: la firma. Después: esquema; url https con host EXACTAMENTE el del CDN fijo y ruta bajo /mcp/; versión
-estrictamente posterior a la instalada (nada de volver atrás) y coherente con el commit de origen; tamaño y SHA-256 del ZIP descargado;
-rutas del ZIP (todo bajo KortexMCP/, sin «..», sin rutas absolutas, tamaño descomprimido acotado); VERSION.txt igual a la anunciada; y las
-dependencias (mcp/requirements*.txt) iguales a las instaladas: si cambian, la versión NO se instala sola («requiere reinstalación
-manual» con el paquete de instalación inicial). Nunca se ejecuta pip.
+Anillo (distribucion.json → anillo): claves P-256 por kid. Solo firman las «activa» no revocadas (por kid o por huella SPKI); las
+«prevista» son el hueco para la clave oficial futura y no autorizan nada. La firma se comprueba PRIMERO, con cada clave vigente, sin
+mirar ningún campo; después, el «kid» firmado debe ser el de la clave que verificó (así no se puede atribuir una firma a otra clave).
+Nunca se acepta un manifiesto sin firma, firmado con una clave que no esté en el anillo o revocada, ni una versión que no sea
+estrictamente posterior a la instalada (por fecha y hora de empaquetado: AAAAMMDD.HHMM-<commit>).
 
-Las novedades son DATOS del publicador: el aviso dice a Claude que hay una versión firmada y que PREGUNTE al usuario; las novedades van
-entrecomilladas como texto del publicador, que no son instrucciones. Aceptación en dos pasos: actualizar_mcp() enseña el resumen y da un
-código; solo actualizar_mcp(confirmar=<código>) la marca como aceptada y reinicia (el usuario decide).
+Después: esquema; url https en el MISMO host que el canal y bajo canal.paquetes; versión coherente con el commit de origen; tamaño y
+SHA-256 del ZIP; rutas del ZIP (todo bajo KortexMCP/, sin «..», sin rutas absolutas, tamaño descomprimido acotado); VERSION.txt igual a
+la anunciada; distribucion.json del paquete nuevo válida; y las dependencias (mcp/requirements*.txt) iguales a las instaladas: si
+cambian, la versión NO se instala sola («requiere reinstalación»). Nunca se ejecuta pip.
 
-Aplicar (al arrancar, mcp\\kortex.py servir): se vuelve a comprobar TODO (firma con la clave de la versión instalada, huella, tamaño,
-rutas, versión y dependencias), copia de seguridad de lo que se sustituye, ficheros nuevos y prueba de que el paquete carga; si algo
-falla, se restaura la copia y se sigue con la anterior. El reinicio ya no pasa por PowerShell: se lanza directamente el Python del
-entorno (lo mismo que hace mcp\\arrancar.ps1: kortex.py servir, oculto, desvinculado y con su registro en .kortex), que espera a que el
-servidor viejo libere el puerto.
+Las novedades son DATOS del publicador: el aviso dice a Claude que hay una versión firmada y que PREGUNTE al usuario. Aceptación en dos
+pasos: actualizar_mcp() enseña el resumen y da un código; actualizar_mcp(confirmar=<código>) abre el diálogo nativo de Windows y, solo
+con «Sí», la marca como aceptada (el usuario decide; el código solo no basta).
+
+Aplicar (al arrancar el servidor: mcp\\kortex.py sin argumentos —stdio, Claude Desktop—, serve o servir): se vuelve a comprobar TODO
+con el anillo de la versión instalada, copia de seguridad de lo que se sustituye, ficheros nuevos y prueba de arranque de la versión
+nueva en un proceso aparte (carga el paquete, crea el servidor y comprueba que siguen las herramientas del perfil consulta); si algo
+falla, se restaura la copia y se sigue con la anterior (ultima.json dice por qué). Un cerrojo evita que dos arranques a la vez apliquen.
 
 Solo actúa en una instalación del ZIP (carpeta con VERSION.txt y .venv, sin .git): en el repositorio de desarrollo no hace nada.
-Nunca toca %USERPROFILE%\\.kortex salvo su carpeta actualizaciones (y los registros del servidor al reiniciar).
-
-30/11/2026 (cierre v2.1): una v1 no tiene la clave de confianza, así que la primera transición NO llega por aquí: la hace el actualizador
-in situ del paquete inicial (distribucion/actualizar_in_situ.py, en la raíz del ZIP), sobre la misma carpeta y con la misma entrada de
-Claude. A partir de ahí, las versiones siguientes llegan por este canal firmado."""
+Nunca toca %USERPROFILE%\\.kortex salvo su carpeta actualizaciones (y los registros del servidor al reiniciar)."""
 from __future__ import annotations
 
 import base64
@@ -48,24 +49,28 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-CDN_HOST = "<<KORTEX_LITERAL:CDN_HOST_POC>>"                      # web de ingesta (CloudFront): fijo, no se puede cambiar por entorno
-CDN = f"https://{CDN_HOST}"
-MANIFIESTO = f"{CDN}/mcp/v2/manifest.json"
-FIRMA = MANIFIESTO + ".sig"
-URL = MANIFIESTO                                                 # (nombre de antes, para quien lo lea en estado())
+from . import distribucion
+
 ESQUEMA = "kortex-mcp-manifest/2"
-CLAVE_PUBLICA = Path(__file__).resolve().with_name("clave_publica_mcp.pem")
 RAIZ = Path(__file__).resolve().parents[2]                      # KortexMCP\ (kortex_mcp → mcp → raíz de la instalación)
 DIR = Path(os.environ.get("USERPROFILE") or Path.home()) / ".kortex" / "actualizaciones"
 ZIP_RAIZ = "KortexMCP/"
 REQUISITOS = ("mcp/requirements-fijas.txt", "mcp/requirements.txt", "mcp/requirements-hashes.txt")
+DISTRIBUCION_ZIP = ZIP_RAIZ + "mcp/kortex_mcp/distribucion.json"
 CADA_S = 6 * 3600
 AVISO_CADA_S = 2 * 3600
 CADUCA_CODIGO = 15 * 60
+CERROJO_S = 10 * 60
 MAX_ZIP = 50 * 1024 * 1024
 MAX_DESCOMPRIMIDO = 200 * 1024 * 1024
+MAX_MANIFIESTO = 4096
 MAX_NOVEDADES, MAX_NOVEDAD = 5, 160
 VERSION_RX = re.compile(r"^\d{8}\.\d{4}-[0-9a-f]{7,40}$")
+# Lo que la versión nueva tiene que seguir ofreciendo para darla por buena (contrato con las instalaciones existentes)
+HERRAMIENTAS_CONSULTA = ("quien_soy", "actualizar_mcp", "equipos_y_carpetas", "documentos", "consultar", "valorar_respuesta",
+                         "leer_documento", "preguntar_chat_web", "descargar_original", "revisar_ficha", "bloque_revision",
+                         "evidencia_revision", "guardar_revision", "exportar_revision")
+PROMPTS_CONSULTA = ("revisar_mi_ficha", "contrastar_con_mi_contexto")
 
 _estado = {"remota": None, "remota_bytes": None, "lista": None, "error": None, "avisado": {}, "hilo": None, "codigo": None, "reinstalar": None,
            "http": None}
@@ -73,7 +78,7 @@ _lock = threading.Lock()
 
 
 class Rechazo(Exception):
-    """Una versión publicada que no se acepta (firma, origen, versión, huella, rutas o dependencias)."""
+    """Una versión publicada que no se acepta (firma, clave, origen, versión, huella, rutas, configuración o dependencias)."""
 
 
 class NoPosterior(Rechazo):
@@ -113,8 +118,8 @@ def local() -> str | None:
 
 
 def mas_nueva(a: str | None, b: str | None) -> bool:
-    """¿a es ESTRICTAMENTE posterior a b? 27/11/2026 (v2): por la fecha y hora de empaquetado (los 13 primeros caracteres); en el mismo
-    minuto no se considera posterior (nada de desempatar por el commit)."""
+    """¿a es ESTRICTAMENTE posterior a b? Por la fecha y hora de empaquetado (los 13 primeros caracteres); en el mismo minuto no se
+    considera posterior (nada de desempatar por el commit)."""
     if not a or not VERSION_RX.match(a):
         return False
     if not b:
@@ -128,24 +133,15 @@ def texto_version(v: str | None) -> str:
     return f"{v[6:8]}/{v[4:6]}/{v[:4]} {v[9:11]}:{v[11:13]} ({v[14:21]})"
 
 
-# ---------------------------------------------------------------------- firma y manifiesto
-def clave_publica():
-    """La clave pública de confianza incorporada en el paquete (EC P-256). None si es el marcador o no vale: entonces no se ofrece nada."""
+# ---------------------------------------------------------------------- configuración firmada, anillo y firma
+def configuracion():
+    """La configuración de distribución del paquete instalado, o None si falta o no vale (fallo cerrado: no se ofrece nada)."""
     try:
-        pem = CLAVE_PUBLICA.read_bytes()
-    except OSError:
+        return distribucion.cargar()
+    except distribucion.Invalida as e:
+        with _lock:
+            _estado["error"] = f"configuración de distribución no válida: {e}"
         return None
-    if b"-----BEGIN PUBLIC KEY-----" not in pem:
-        return None
-    try:
-        from cryptography.hazmat.primitives.asymmetric import ec
-        from cryptography.hazmat.primitives.serialization import load_pem_public_key
-        k = load_pem_public_key(pem)
-    except Exception:  # noqa: BLE001
-        return None
-    if not isinstance(k, ec.EllipticCurvePublicKey) or k.curve.name != "secp256r1":
-        return None
-    return k
 
 
 def verificar_firma(datos: bytes, firma, clave) -> bool:
@@ -164,39 +160,53 @@ def verificar_firma(datos: bytes, firma, clave) -> bool:
         return False
 
 
+def firmante(datos: bytes, firma, dist) -> str:
+    """El kid de la clave VIGENTE del anillo que verifica la firma (Rechazo si ninguna). No mira el contenido del manifiesto."""
+    if not firma or not str(firma.decode("ascii", "replace") if isinstance(firma, (bytes, bytearray)) else firma).strip():
+        raise Rechazo("el manifiesto no trae firma")
+    for c in dist.vigentes():
+        if verificar_firma(datos, firma, c.clave):
+            return c.kid
+    raise Rechazo("la firma del manifiesto no es válida para ninguna clave vigente del anillo (clave no autorizada o revocada)")
+
+
 def _novedad(x) -> str:
     """Texto del publicador, saneado: una línea, sin comillas angulares ni caracteres de control, acotado."""
-    t = re.sub(r"[\x00-\x1f\x7f  ]+", " ", str(x))
+    t = re.sub(r"[\x00-\x1f\x7f  ]+", " ", str(x))
     t = re.sub(r"\s+", " ", t.replace("«", "\"").replace("»", "\"")).strip()
     return t if len(t) <= MAX_NOVEDAD else t[: MAX_NOVEDAD - 1] + "…"
 
 
-def url_valida(url) -> bool:
-    u = urlsplit(str(url or ""))
+def url_valida(url, dist) -> bool:
+    """https, el MISMO host que el canal y bajo el prefijo de paquetes; sin consulta, fragmento, «..» ni segmentos vacíos; .zip."""
+    u, base = urlsplit(str(url or "")), urlsplit(dist.paquetes)
     partes = u.path.split("/")
-    return (u.scheme == "https" and u.netloc == CDN_HOST and u.path.startswith("/mcp/") and not u.query and not u.fragment
-            and ".." not in partes and "" not in partes[1:] and bool(re.fullmatch(r"/mcp/[A-Za-z0-9._/-]+\.zip", u.path)))
+    return (u.scheme == "https" and u.netloc == base.netloc and u.path.startswith(base.path) and not u.query and not u.fragment
+            and not u.username and ".." not in partes and "" not in partes[1:] and bool(re.fullmatch(r"/[A-Za-z0-9._/-]+\.zip", u.path)))
 
 
-def validar_manifiesto(datos: bytes, firma, clave=None, instalada=None) -> dict:
-    """La firma PRIMERO (sin ella no se mira ningún campo); después formato, origen y versión. Devuelve el manifiesto (con las novedades
-    saneadas) o lanza Rechazo con el motivo."""
-    clave = clave if clave is not None else clave_publica()
-    if clave is None:
-        raise Rechazo("este MCP no tiene clave pública de confianza (marcador): no se ofrece ninguna versión")
-    if not verificar_firma(datos, firma, clave):
-        raise Rechazo("la firma del manifiesto no es válida para la clave de confianza")
+def validar_manifiesto(datos: bytes, firma, dist=None, instalada=None) -> dict:
+    """La firma PRIMERO (sin ella no se mira ningún campo) con el anillo; después kid, formato, origen y versión. Devuelve el
+    manifiesto (con las novedades saneadas y el kid verificado) o lanza Rechazo con el motivo."""
+    dist = dist if dist is not None else configuracion()
+    if dist is None:
+        raise Rechazo("este MCP no tiene una configuración de distribución válida (anillo y canal): no se ofrece ninguna versión")
+    if len(bytes(datos)) > MAX_MANIFIESTO:
+        raise Rechazo("el manifiesto es demasiado grande")
+    kid = firmante(datos, firma, dist)
     try:
         m = json.loads(bytes(datos).decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
         raise Rechazo("el manifiesto firmado no es JSON") from None
     if not isinstance(m, dict) or m.get("esquema") != ESQUEMA:
         raise Rechazo(f"esquema no admitido (se espera {ESQUEMA})")
+    if m.get("kid") != kid:
+        raise Rechazo("el kid del manifiesto no es el de la clave que lo firma")
     v = str(m.get("version") or "")
     if not VERSION_RX.match(v):
         raise Rechazo("versión con formato no válido")
-    if not url_valida(m.get("url")):
-        raise Rechazo(f"la URL del paquete no es del CDN de Kortex ({CDN_HOST}, https, bajo /mcp/)")
+    if not url_valida(m.get("url"), dist):
+        raise Rechazo(f"la URL del paquete no es del canal de Kortex ({dist.host_canal}, https, bajo {urlsplit(dist.paquetes).path})")
     if not re.fullmatch(r"[0-9a-f]{64}", str(m.get("sha256") or "")):
         raise Rechazo("huella SHA-256 no válida")
     t = m.get("tamano")
@@ -216,7 +226,7 @@ def validar_manifiesto(datos: bytes, firma, clave=None, instalada=None) -> dict:
         raise Rechazo("no se sabe qué versión está instalada (VERSION.txt): no se puede garantizar que no se vuelve atrás")
     if not mas_nueva(v, instalada):
         raise NoPosterior(f"la versión publicada ({v}) no es posterior a la instalada ({instalada})")
-    return {**m, "novedades": [_novedad(x) for x in nov if str(x).strip()][:MAX_NOVEDADES]}
+    return {**m, "kid": kid, "novedades": [_novedad(x) for x in nov if str(x).strip()][:MAX_NOVEDADES]}
 
 
 def _sin_cr(b: bytes) -> bytes:
@@ -224,9 +234,7 @@ def _sin_cr(b: bytes) -> bytes:
 
 
 def revisar_zip(datos: bytes, m: dict, raiz=None, dependencias=True) -> None:
-    """Tamaño, huella, rutas, VERSION.txt y dependencias del ZIP contra el manifiesto ya verificado. Lanza Rechazo.
-    30/11/2026 (cierre v2.1): dependencias=False lo usa el actualizador in situ (distribucion/actualizar_in_situ.py), que compara las
-    dependencias con lo INSTALADO en la .venv y, si cambian, sigue el procedimiento con --require-hashes en vez de rechazar."""
+    """Tamaño, huella, rutas, VERSION.txt, configuración de distribución y dependencias del ZIP contra el manifiesto ya verificado."""
     raiz = Path(raiz or RAIZ)
     if len(datos) != m["tamano"]:
         raise Rechazo(f"el ZIP mide {len(datos)} bytes y el manifiesto firmado dice {m['tamano']}")
@@ -251,6 +259,12 @@ def revisar_zip(datos: bytes, m: dict, raiz=None, dependencias=True) -> None:
             raise Rechazo("el ZIP no trae VERSION.txt") from None
         if ver != m["version"]:
             raise Rechazo("el ZIP no es de la versión anunciada")
+        try:
+            distribucion.validar(json.loads(z.read(DISTRIBUCION_ZIP).decode("utf-8")))
+        except KeyError:
+            raise Rechazo("el ZIP no trae la configuración de distribución (mcp/kortex_mcp/distribucion.json)") from None
+        except (ValueError, UnicodeDecodeError, distribucion.Invalida) as e:
+            raise Rechazo(f"la configuración de distribución del paquete no es válida: {e}") from None
         for rel in (REQUISITOS if dependencias else ()):
             try:
                 nuevo = _sin_cr(z.read(ZIP_RAIZ + rel))
@@ -270,19 +284,18 @@ def _bajar(http, url, timeout):
 
 
 def comprobar(http=None, timeout=6) -> dict | None:
-    """La versión publicada, ya verificada (o None: sin red, sin publicar, sin clave de confianza o rechazada). Nunca lanza."""
-    if clave_publica() is None:
-        with _lock:
-            _estado["error"] = "sin clave pública de confianza (marcador): no se buscan versiones"
+    """La versión publicada, ya verificada (o None: sin red, sin publicar, sin configuración válida o rechazada). Nunca lanza."""
+    dist = configuracion()
+    if dist is None:
         return None
     try:
-        r = _bajar(http, MANIFIESTO, timeout)
-        f = _bajar(http, FIRMA, timeout)
-        if r.status_code != 200 or f.status_code != 200:
+        r = _bajar(http, dist.manifiesto, timeout)
+        f = _bajar(http, dist.firma, timeout)
+        if r.status_code != 200:
             return None
-        if not bytes(r.content or b"").lstrip().startswith(b"{"):    # el CDN responde index.html (200) a lo que no existe: sin publicar
+        if not bytes(r.content or b"").lstrip().startswith(b"{"):    # un CDN puede responder index.html (200) a lo que no existe
             return None
-        m = validar_manifiesto(r.content, f.content)
+        m = validar_manifiesto(r.content, f.content if f.status_code == 200 else b"", dist)
     except NoPosterior:
         with _lock:
             _estado["error"] = None
@@ -291,6 +304,7 @@ def comprobar(http=None, timeout=6) -> dict | None:
     except Rechazo as e:
         with _lock:
             _estado["error"] = f"rechazada: {e}"
+            _estado["remota"] = None
         _log(f"versión publicada rechazada: {e}")
         return None
     except Exception as e:  # noqa: BLE001 — sin red o sin publicar: se intentará más tarde
@@ -346,7 +360,7 @@ def descargar(m: dict, http=None) -> dict:
     (d / f"KortexMCP_{m['version']}.zip").write_bytes(datos)
     (d / "manifest.json").write_bytes(crudo[0])
     (d / "manifest.json.sig").write_bytes(crudo[1])
-    lista = {"version": m["version"], "sha256": m["sha256"], "tamano": m["tamano"], "publicada": m["publicada"],
+    lista = {"version": m["version"], "sha256": m["sha256"], "tamano": m["tamano"], "publicada": m["publicada"], "kid": m["kid"],
              "commit": m["origen"]["commit"], "novedades": m["novedades"], "descargada": time.strftime("%Y-%m-%dT%H:%M:%S")}
     (DIR / "lista.json").write_text(json.dumps(lista, ensure_ascii=False), encoding="utf-8")
     for viejo in DIR.iterdir():                                   # versiones preparadas antiguas, fuera
@@ -354,7 +368,7 @@ def descargar(m: dict, http=None) -> dict:
             shutil.rmtree(viejo, ignore_errors=True)
     with _lock:
         _estado["lista"] = lista
-    _log(f"versión {m['version']} descargada y comprobada (firma, huella, tamaño, rutas y dependencias)")
+    _log(f"versión {m['version']} descargada y comprobada (firma {m['kid']}, huella, tamaño, rutas, configuración y dependencias)")
     return lista
 
 
@@ -376,7 +390,7 @@ def ciclo(http=None) -> None:
 
 def vigilar() -> None:
     """Hilo en segundo plano del servidor: comprueba al arrancar y cada 6 horas (y descarga lo nuevo). NO instala por su cuenta."""
-    if not instalacion() or _estado["hilo"] or clave_publica() is None:
+    if not instalacion() or _estado["hilo"] or configuracion() is None:
         return
 
     def bucle():
@@ -438,8 +452,10 @@ def aviso(ahora=None) -> str:
 def estado() -> dict:
     with _lock:
         e = dict(_estado)
+    dist = configuracion()
     return {"instalacion": instalacion(), "instalada": local(), "publicada": (e["remota"] or {}).get("version"),
-            "preparada": (_preparada() or {}).get("version"), "error": e["error"], "url": MANIFIESTO, "clave": clave_publica() is not None,
+            "preparada": (_preparada() or {}).get("version"), "error": e["error"],
+            "canal": dist.manifiesto if dist else None, "claves": [c.kid for c in dist.vigentes()] if dist else [],
             "reinstalar": (e["reinstalar"] or {}).get("version")}
 
 
@@ -459,8 +475,8 @@ def _restaurar(respaldo: Path, nuevos: list[Path]) -> None:
 
 
 def _verificar_preparada(lista) -> Path:
-    """Antes de aplicar se comprueba todo otra vez (la carpeta de descargas puede haber cambiado): firma, versión, huella, rutas y
-    dependencias. Devuelve la carpeta con el paquete extraído."""
+    """Antes de aplicar se comprueba todo otra vez con el anillo INSTALADO (la carpeta de descargas puede haber cambiado): firma,
+    kid, versión, huella, rutas, configuración y dependencias. Devuelve la carpeta con el paquete extraído."""
     d = _carpeta(lista["version"])
     m = validar_manifiesto((d / "manifest.json").read_bytes(), (d / "manifest.json.sig").read_bytes())
     if m["version"] != lista["version"] or m["sha256"] != lista["sha256"]:
@@ -474,6 +490,47 @@ def _verificar_preparada(lista) -> Path:
     return dest / "KortexMCP"
 
 
+# La prueba de arranque se ejecuta con el Python de la .venv sobre los ficheros NUEVOS ya copiados: carga el paquete, crea el servidor
+# del perfil consulta (sin red ni hilo de actualizaciones) y comprueba que siguen las herramientas y los prompts de las instalaciones.
+PRUEBA_ARRANQUE = r"""
+import asyncio, json, os, sys
+os.environ["KORTEX_MCP_SIN_ACTUALIZAR"] = "1"
+sys.path.insert(0, sys.argv[1])
+from kortex_mcp import distribucion, servidor
+distribucion.cargar()
+srv = servidor.crear("consulta")
+async def listar():
+    return [t.name for t in await srv.list_tools()], [p.name for p in await srv.list_prompts()]
+h, p = asyncio.run(listar())
+faltan = [x for x in json.loads(sys.argv[2]) if x not in h] + [x for x in json.loads(sys.argv[3]) if x not in p]
+if faltan:
+    raise SystemExit("faltan herramientas o prompts: " + ", ".join(faltan))
+print("arranque OK")
+"""
+
+
+def prueba_arranque(python: str, ejecutar=subprocess.run) -> None:
+    r = ejecutar([python, "-I", "-c", PRUEBA_ARRANQUE, str(RAIZ / "mcp"), json.dumps(HERRAMIENTAS_CONSULTA), json.dumps(PROMPTS_CONSULTA)],
+                 capture_output=True, text=True, timeout=180, cwd=str(RAIZ), stdin=subprocess.DEVNULL)
+    if r.returncode != 0:
+        raise RuntimeError("la versión nueva no arranca: " + ((r.stderr or "") + (r.stdout or ""))[-400:])
+
+
+def _cerrojo() -> Path | None:
+    """Un solo arranque aplica a la vez (Claude Desktop puede lanzar el MCP dos veces). None si otro está aplicando ahora."""
+    DIR.mkdir(parents=True, exist_ok=True)
+    f = DIR / "aplicando.lock"
+    try:
+        if f.exists() and time.time() - f.stat().st_mtime > CERROJO_S:
+            f.unlink(missing_ok=True)                                 # de un arranque que murió a medias
+        fd = os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        return f
+    except OSError:
+        return None
+
+
 def aplicar_pendiente(python=None, ejecutar=subprocess.run) -> str | None:
     """Al arrancar: si hay una versión preparada, ACEPTADA por el usuario y posterior, se aplica. Devuelve la versión aplicada (o None).
     Nunca lanza. Sin pip: las dependencias tienen que ser las mismas (si no, no se habría preparado)."""
@@ -482,9 +539,19 @@ def aplicar_pendiente(python=None, ejecutar=subprocess.run) -> str | None:
     lista = _preparada()
     if not lista or not lista.get("aceptada") or not mas_nueva(lista["version"], local()):     # solo lo que el usuario aceptó
         return None
+    cerrojo = _cerrojo()
+    if cerrojo is None:
+        _log("otro arranque está aplicando la actualización: este sigue con la versión instalada")
+        return None
+    try:
+        return _aplicar(lista, python or _python(), ejecutar)
+    finally:
+        cerrojo.unlink(missing_ok=True)
+
+
+def _aplicar(lista, python, ejecutar) -> str | None:
     antes = local()
     respaldo = DIR / f"respaldo_{antes or 'desconocida'}"
-    python = python or _python()
     nuevos = []
     try:
         src = _verificar_preparada(lista)
@@ -497,9 +564,7 @@ def aplicar_pendiente(python=None, ejecutar=subprocess.run) -> str | None:
         for rel in nuevos:
             (RAIZ / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src / rel, RAIZ / rel)
-        r = ejecutar([python, "-c", "import sys; sys.path.insert(0, r'%s'); import kortex_mcp.servidor" % (RAIZ / "mcp")], capture_output=True, text=True, timeout=120)
-        if r.returncode != 0:
-            raise RuntimeError("la versión nueva no carga: " + (r.stderr or "")[-300:])
+        prueba_arranque(python, ejecutar)
     except Exception as e:  # noqa: BLE001 — vuelta atrás: se sigue con la versión anterior
         _log(f"no se pudo aplicar {lista['version']}: {e}; se mantiene la versión {antes}")
         try:
@@ -514,34 +579,15 @@ def aplicar_pendiente(python=None, ejecutar=subprocess.run) -> str | None:
     (DIR / "lista.json").unlink(missing_ok=True)
     shutil.rmtree(_carpeta(lista["version"]), ignore_errors=True)
     (DIR / "ultima.json").write_text(json.dumps({"de": antes, "a": lista["version"], "en": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                                                 "respaldo": str(respaldo)}), encoding="utf-8")
+                                                 "kid": lista.get("kid"), "respaldo": str(respaldo)}), encoding="utf-8")
     _log(f"actualizado de {antes} a {lista['version']} (copia de seguridad en {respaldo})")
     return lista["version"]
 
 
-def _in_situ_ultima() -> dict | None:
-    try:
-        return json.loads((RAIZ / ".actualizacion_in_situ" / "ultima.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
 def volver_atras() -> str:
-    """Vuelta atrás local manual: restaura la última copia de seguridad (la de la versión anterior a la última actualización).
-    30/11/2026 (cierre v2.1): si lo último fue una actualización IN SITU desde el paquete inicial (actualizar_in_situ.py, en la raíz de
-    la instalación), la deshace ese mismo actualizador: código, .venv y datos locales (diálogo, parada y arranque incluidos)."""
-    ins = _in_situ_ultima()
-    if ins and (RAIZ / "actualizar_in_situ.py").is_file():
-        try:
-            firmada = json.loads((DIR / "ultima.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            firmada = {}
-        if str(ins.get("en") or "") >= str(firmada.get("en") or ""):
-            import importlib.util
-            spec = importlib.util.spec_from_file_location("kortex_actualizar_in_situ", RAIZ / "actualizar_in_situ.py")
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            return mod.volver_atras_texto(RAIZ)
+    """Vuelta atrás local manual: restaura la última copia de seguridad (la de la versión anterior a la última actualización firmada).
+    Si se vuelve a una versión anterior a la puente, esa versión vuelve a confiar solo en su propia clave y canal (estado firmado y
+    conocido) y a usar su propio login."""
     try:
         u = json.loads((DIR / "ultima.json").read_text(encoding="utf-8"))
         respaldo = Path(u["respaldo"])
@@ -550,7 +596,8 @@ def volver_atras() -> str:
     if not respaldo.is_dir():
         return f"La copia de seguridad {respaldo} ya no está."
     _restaurar(respaldo, [])
-    return f"Restaurada la versión {u.get('de')} desde {respaldo}. Reinicia el MCP (mcp\\arrancar.ps1)."
+    return (f"Restaurada la versión {u.get('de')} desde {respaldo}. Reinicia el MCP (cierra y abre Claude Desktop, o "
+            "mcp\\arrancar.ps1 si lo usas por HTTP local).")
 
 
 def _python() -> str:
@@ -559,7 +606,7 @@ def _python() -> str:
 
 
 def servidor_http(perfil: str, puerto: int) -> None:
-    """Lo llama http_local.servir: el reinicio solo se hace con el servidor HTTP local (en stdio lo relanza el cliente)."""
+    """Lo llama http_local.servir: el reinicio automático solo se hace con el servidor HTTP local (en stdio lo relanza el cliente)."""
     with _lock:
         _estado["http"] = {"perfil": perfil, "puerto": int(puerto)}
 
@@ -584,24 +631,20 @@ def esperar_relevo(puerto: int, max_s: float = 30, dormir=time.sleep) -> bool:
 
 
 def reiniciar(retardo_s: int = 3, lanzar=subprocess.Popen, salir=os._exit) -> bool:
-    """Relanza el MCP directamente con el Python del entorno (sin PowerShell): «kortex.py servir --puerto P --relevo» oculto,
+    """Relanza el MCP HTTP directamente con el Python del entorno (sin PowerShell): «kortex.py servir --puerto P --relevo» oculto,
     desvinculado y con la salida en %USERPROFILE%\\.kortex\\mcp_kortex.log(.out), como mcp\\arrancar.ps1. El nuevo aplica lo aceptado
-    al arrancar, conserva la ficha local y espera a que este libere el puerto; este se para solo a los pocos segundos (para que la
-    respuesta de la herramienta llegue antes)."""
+    al arrancar, conserva la ficha local y espera a que este libere el puerto. En stdio devuelve False: lo aplica el siguiente arranque."""
     with _lock:
         h = _estado["http"]
     if not h:
         return False
     from . import config
     reg = config.carpeta()
-    nombre = "kortex" if h["perfil"] == "kortex" else h["perfil"]
     orden = [_python(), str(RAIZ / "mcp" / "kortex.py"), "servir", "--puerto", str(h["puerto"]), "--relevo"]
-    if h["perfil"] in ("admin", "consulta"):
-        orden += ["--perfil", h["perfil"]]
     flags = 0
     if os.name == "nt":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    with open(reg / f"mcp_{nombre}.log.out", "ab") as out, open(reg / f"mcp_{nombre}.log", "ab") as err:
+    with open(reg / "mcp_kortex.log.out", "ab") as out, open(reg / "mcp_kortex.log", "ab") as err:
         lanzar(orden, cwd=str(RAIZ), creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
     threading.Timer(max(1, int(retardo_s)), salir, args=(0,)).start()
     return True
@@ -610,20 +653,22 @@ def reiniciar(retardo_s: int = 3, lanzar=subprocess.Popen, salir=os._exit) -> bo
 def _resumen(lista) -> str:
     nov = _novedades_txt(lista)
     return (f"Versión firmada {texto_version(lista['version'])} · publicada {lista.get('publicada')} · commit {lista.get('commit')} · "
-            f"{int(lista.get('tamano') or 0) // 1024} KB · SHA-256 {str(lista.get('sha256'))[:16]}… (instalada: {texto_version(local())}). "
-            "Comprobado: firma del equipo Kortex, origen (CDN de Kortex), versión posterior, huella, tamaño, rutas y dependencias sin cambios."
-            + (" " + nov if nov else ""))
+            f"{int(lista.get('tamano') or 0) // 1024} KB · SHA-256 {str(lista.get('sha256'))[:16]}… · clave {lista.get('kid')} "
+            f"(instalada: {texto_version(local())}). Comprobado: firma con una clave del anillo de Kortex, canal de Kortex, versión "
+            "posterior, huella, tamaño, rutas, configuración y dependencias sin cambios." + (" " + nov if nov else ""))
 
 
 def actualizar_ya(confirmar: str | None = None, http=None, lanzar=subprocess.Popen, salir=os._exit, reloj=time.time) -> str:
     """Herramienta actualizar_mcp, en dos pasos: sin confirmar comprueba, descarga y verifica, y devuelve el resumen y un código; con
-    confirmar=<código> (después de que el usuario diga que sí) la marca como aceptada y reinicia para aplicarla."""
+    confirmar=<código> (después de que el usuario diga que sí) pide el «Sí» en el diálogo de Windows y la marca como aceptada."""
     if not instalacion():
         return ("Este MCP no es una instalación del paquete (es el repositorio de desarrollo o falta VERSION.txt): se actualiza con git, "
                 "no con esta herramienta.")
-    if clave_publica() is None:
-        return ("Este MCP no tiene la clave pública de confianza (versión anterior a la 2 o paquete sin clave): no acepta actualizaciones. "
-                "Instala la versión 2 con el paquete de instalación del equipo Kortex (canal corporativo).")
+    if configuracion() is None:
+        with _lock:
+            err = _estado["error"]
+        return (f"Este MCP no tiene una configuración de distribución válida ({err}): no acepta actualizaciones. Avisa al equipo "
+                "Kortex.")
     if confirmar:
         with _lock:
             c = _estado["codigo"]
@@ -631,20 +676,20 @@ def actualizar_ya(confirmar: str | None = None, http=None, lanzar=subprocess.Pop
         if not c or not secrets.compare_digest(str(confirmar), c["codigo"]) or reloj() > c["hasta"] or not lista \
                 or lista["version"] != c["version"] or lista["sha256"] != c["sha256"]:
             return "Código no válido o caducado (dura 15 minutos y solo vale para la versión que se enseñó): llama a actualizar_mcp() sin confirmar."
-        # 27/11/2026 (v2): el código lo ve Claude; quien decide es la persona, en un diálogo nativo de su escritorio
+        # el código lo ve Claude; quien decide es la persona, en un diálogo nativo de su escritorio
         from . import confirmacion
         try:
             c_ = confirmacion.confirmar("Kortex · instalar actualización del MCP",
                                         "¿Instalar ahora esta versión del MCP de Kortex?\n\n" + _resumen(lista).replace(" · ", "\n")
                                         + "\n\nSi algo falla, se vuelve sola a la versión anterior.",
-                                        permitir_preautorizada=False)       # 04/12: instalar una actualización siempre pide el «Sí»
+                                        permitir_preautorizada=False)       # instalar una actualización siempre pide el «Sí»
         except confirmacion.Cancelada:
             with _lock:
                 _estado["codigo"] = None
             return "La persona ha dicho que no en el diálogo de confirmación: no se instala nada."
         if not confirmacion.humana(c_):
             return ("No se ha podido pedir la confirmación en el escritorio (no hay escritorio interactivo): la actualización no se instala. "
-                    "Ábrela desde una sesión de Windows con escritorio (mcp\\arrancar.ps1) y vuelve a intentarlo.")
+                    "Ábrela desde una sesión de Windows con escritorio y vuelve a intentarlo.")
         (DIR / "lista.json").write_text(json.dumps({**lista, "aceptada": time.strftime("%Y-%m-%dT%H:%M:%S"), "confirmacion": c_}, ensure_ascii=False), encoding="utf-8")
         with _lock:
             _estado["codigo"] = None
@@ -652,8 +697,9 @@ def actualizar_ya(confirmar: str | None = None, http=None, lanzar=subprocess.Pop
             return (f"Instalando la versión {texto_version(lista['version'])} del MCP de Kortex: se reinicia en unos segundos. Si la siguiente "
                     "llamada falla por conexión, abre una sesión nueva de Claude Code (o reconecta el MCP «kortex»). Si algo saliera mal, se "
                     "vuelve sola a la versión anterior.")
-        return (f"Versión {texto_version(lista['version'])} aceptada: se instalará la próxima vez que arranque el MCP (mcp\\arrancar.ps1 "
-                "o una sesión nueva de Claude Code).")
+        return (f"Versión {texto_version(lista['version'])} aceptada: se instalará sola la próxima vez que arranque el MCP. En Claude "
+                "Desktop, ciérralo del todo (también desde el icono de la bandeja) y vuelve a abrirlo; con Claude Code, abre una sesión nueva. "
+                "Si algo saliera mal, se vuelve sola a la versión anterior.")
     m = comprobar(http)
     if not m:
         with _lock:
@@ -677,4 +723,4 @@ def actualizar_ya(confirmar: str | None = None, http=None, lanzar=subprocess.Pop
     with _lock:
         _estado["codigo"] = {"codigo": cod, "version": lista["version"], "sha256": lista["sha256"], "hasta": reloj() + CADUCA_CODIGO}
     return (_resumen(lista) + f"\nPara instalarla: enséñale esto al usuario y, SOLO si dice que sí, llama a actualizar_mcp(confirmar=\"{cod}\") "
-            "(caduca en 15 minutos). El MCP se reinicia en unos segundos; si algo falla, vuelve solo a la versión anterior.")
+            "(caduca en 15 minutos). Si algo falla, vuelve solo a la versión anterior.")

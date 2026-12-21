@@ -1,15 +1,25 @@
-"""Lanzador para Claude Code: no hace falta instalar el paquete ni fijar la carpeta de trabajo.
-   <repo>\\.venv\\Scripts\\python.exe <repo>\\mcp\\kortex.py --perfil admin        (y login / logout / estado igual que -m kortex_mcp)"""
+"""Lanzador del MCP de Kortex: no hace falta instalar el paquete ni fijar la carpeta de trabajo. Es lo que registran Claude Desktop
+(stdio: «<instalación>\\.venv\\Scripts\\python.exe mcp\\kortex.py», sin argumentos) y Claude Code (HTTP local: «kortex.py servir»).
+   <instalación>\\.venv\\Scripts\\python.exe <instalación>\\mcp\\kortex.py [serve | servir | login | logout | estado | volver-atras …]
+
+Al arrancar el SERVIDOR, si hay una versión nueva ya descargada, comprobada y ACEPTADA por la persona, se aplica ANTES de cargar el
+resto del paquete (kortex_mcp/actualizacion.py; si falla, se queda la anterior). Después se descarga de memoria lo cargado para usar lo
+nuevo. 21/12/2026 (versión puente): también en stdio (sin argumentos o «serve»), que es como lo registra Claude Desktop; hasta la
+20261209 solo se aplicaba con «servir»/«serve» y en stdio las actualizaciones aceptadas no llegaban a instalarse. Con «--relevo» (el
+reinicio del servidor HTTP tras aceptar una actualización) primero se espera a que el servidor viejo libere el puerto."""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-# 25/11/2026: al arrancar el servidor, si hay una versión nueva ya descargada, comprobada y ACEPTADA, se aplica ANTES de cargar el resto
-# del paquete (kortex_mcp/actualizacion.py; si falla, se queda la anterior). Después se descarga de memoria lo cargado para usar lo nuevo.
-# 27/11/2026 (v2): con «--relevo» (el reinicio tras aceptar una actualización, sin PowerShell) primero se espera a que el servidor viejo
-# libere el puerto.
-if len(sys.argv) > 1 and sys.argv[1] in ("servir", "serve"):
+
+def _arranca_servidor(argv) -> bool:
+    """Sin argumentos (stdio, Claude Desktop), «serve» (stdio), «servir» (HTTP local) o solo opciones («--perfil …»): es un arranque
+    del servidor. Las órdenes de terminal (login, estado, volver-atras…) no aplican nada."""
+    return len(argv) <= 1 or argv[1] in ("servir", "serve") or argv[1].startswith("-")
+
+
+if _arranca_servidor(sys.argv):
     try:
         from kortex_mcp import actualizacion
         if "--relevo" in sys.argv:
