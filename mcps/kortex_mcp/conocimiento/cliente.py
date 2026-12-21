@@ -16,7 +16,7 @@ Reglas del contrato que se aplican también aquí (defensa en profundidad; quien
 - `X-Trace-Id` propio en cada petición (se devuelve en los errores para soporte);
 - GET se reintenta ante 429/502/503/504 o sin conexión; un POST solo si lleva Idempotency-Key;
 - 401 → se renueva el token una vez;
-- la release del servidor (cabecera `X-Kortex-Release`) se anota para `estado` / `estado_sesion` (release.py).
+- la release de la plataforma (cabecera `X-Kortex-Release`) se anota para `estado` / `estado_sesion` (release.py).
 Nunca se registran ni devuelven tokens."""
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ class Cliente:
         self.base = self.sesion.cfg.knowledge_url
         self._transporte = transporte
         self.dormir = dormir
-        self.user_agent = user_agent or f"{release.COMPONENTE}/{release.release()}"
+        self.user_agent = user_agent or f"{release.COMPONENTE}/{release.version_cliente()}"
 
     # ------------------------------------------------------------------ HTTP
     def pedir(self, metodo: str, ruta: str, *, params: dict | None = None, cuerpo: dict | None = None,

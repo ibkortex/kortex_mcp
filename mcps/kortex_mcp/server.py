@@ -28,7 +28,7 @@ Claude Desktop config  (claude_desktop_config.json):
       "kortex": {
         "command": "uvx",
         "args": [
-          "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v1.0.0.zip",
+          "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v0.2.0.zip",
           "kortex-mcp"
         ],
         "env": {
@@ -61,14 +61,14 @@ INSTRUCTIONS = (
 )
 
 # Data plane only, kept for compatibility. The console script serves crear_servidor().
-mcp = MCPServer("Kortex", instructions=INSTRUCTIONS, version=_release.release())
+mcp = MCPServer("Kortex", instructions=INSTRUCTIONS, version=_release.version_cliente())
 
 # ── HTTP helpers ──────────────────────────────────────────────────────────────
 
 _TIMEOUT = 30.0
 _DEFAULT_API_URL = "http://localhost:8080"
 
-__version__ = _release.release()  # single source: VERSION (see release.py)
+__version__ = _release.version_cliente()  # MCP client version (version_cliente.py), not the platform release
 
 _USER_AGENT = f"{_release.COMPONENTE}/{__version__}"
 
@@ -168,7 +168,7 @@ def crear_servidor(conocimiento=None, fabrica=None) -> MCPServer:
         conocimiento = _config_conocimiento.configurado()
     instrucciones = INSTRUCTIONS + " " + (herramientas.INSTRUCCIONES if conocimiento else (
         "Kortex knowledge tools are not configured on this machine: if the user asks for them, call estado_sesion."))
-    srv = MCPServer("Kortex", instructions=instrucciones, version=_release.release())
+    srv = MCPServer("Kortex", instructions=instrucciones, version=_release.version_cliente())
     srv.tool()(list_collections)
     srv.tool()(retrieve)
     herramientas.registrar_estado(srv)

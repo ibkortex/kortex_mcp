@@ -4,9 +4,10 @@
    kortex-mcp serve [--http-local] [--port 8765]
                                            stdio, o HTTP solo en 127.0.0.1 con ficha local (para políticas que no admiten stdio)
    kortex-mcp login | logout | estado      sesión de conocimiento: usuario, contraseña y código TOTP; la contraseña no se guarda.
-                                           «estado» muestra además la release del MCP y la del servidor (X-Kortex-Release)
+                                           «estado» muestra por separado la versión del cliente MCP, la release de la
+                                           plataforma Kortex (X-Kortex-Release) y el contrato API (knowledge-api/1)
    kortex-mcp registro [--port 8765]       la orden «claude mcp add» para el modo HTTP local (con su ficha)
-   kortex-mcp --version                    release del MCP
+   kortex-mcp --version                    versión del cliente MCP (y la plataforma y el contrato validados)
    kortex-mcp actualizacion                comprueba si el canal oficial ofrece una versión FIRMADA posterior (no instala nada)
    --entorno <nombre>                      entorno de ~/.kortex/config.json (dev, prod…); también KORTEX_ENTORNO
 
@@ -73,9 +74,7 @@ def _sondear_servidor(cfg, fabrica=None) -> None:
 
 
 def _estado(fabrica=None) -> int:
-    from . import release
     from .conocimiento import config, herramientas
-    print(f"Release del MCP: {release.identificacion()}")
     try:
         cfg = config.cargar()
     except config.ConfigIncompleta as e:
@@ -157,7 +156,7 @@ def main(argv=None) -> int:
     from . import release
     ap = argparse.ArgumentParser(prog="kortex-mcp", description="Servidor MCP de Kortex (plano de datos y conocimiento)")
     ap.add_argument("orden", nargs="?", default="serve", choices=ORDENES)
-    ap.add_argument("--version", action="version", version=release.identificacion())
+    ap.add_argument("--version", action="version", version=release.identificacion_larga())
     ap.add_argument("--http-local", action="store_true", help="serve: HTTP solo en 127.0.0.1 con ficha local, en vez de stdio")
     ap.add_argument("--port", "--puerto", dest="puerto", type=int, default=None, help="puerto local del modo HTTP (8765)")
     ap.add_argument("--entorno", default=None, help="entorno de config.json (dev, prod…)")

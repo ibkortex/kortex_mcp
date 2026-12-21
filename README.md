@@ -3,14 +3,23 @@
 MCP server that exposes the Kortex data plane to MCP clients (Claude Desktop, Claude Code, Cursor, VS Code).
 Wraps the two data plane endpoints so Claude can discover and search enterprise datasets without leaving the conversation.
 
-## Release
+## Versions
 
-Kortex **v1.0.0** (component id `kortex-mcp`). The single source of the release is the `VERSION` file at the repository root
-(exact content `1.0.0` plus a newline): the package version is built from it (`[tool.hatch.version]` in `pyproject.toml`) and the
-code reads it through `mcps/kortex_mcp/release.py` (`kortex-mcp --version`, `User-Agent: kortex-mcp/1.0.0`, MCP `serverInfo`).
-The knowledge API announces its own release in the `X-Kortex-Release` response header; `kortex-mcp estado` and the `estado_sesion`
-tool show both and warn (without blocking) when the major versions differ. The API contract (`knowledge-api/1`) is versioned
-independently of the release. The `v1.0.0` tag used in the installation URLs below is created when the release is published.
+Three independent versions, always shown separately:
+
+| Version | Source | Current |
+|---|---|---|
+| **MCP client** (`kortex-mcp` package, own semver) | `mcps/kortex_mcp/version_cliente.py` (single source; `[tool.hatch.version]` in `pyproject.toml`) | `0.2.0` (continues from the last distributed tag `v0.0.4`, package metadata `0.1.0`) |
+| **Kortex platform release** | the knowledge API announces it in the `X-Kortex-Release` response header; the `VERSION` file at the repository root is the release stamp shared by the five Kortex repositories and says which platform release this client was validated against | `1.0.0` |
+| **API contract** | `knowledge-api/1` (decides compatibility) | `knowledge-api/1` |
+
+The client version identifies this MCP (`kortex-mcp --version`, `User-Agent: kortex-mcp/0.2.0`, MCP `serverInfo`) and is the one the
+signed-update verifier compares; it is never the platform release. `kortex-mcp estado` and the `estado_sesion` tool show the three
+versions and warn (without blocking) when the major version of the platform in service differs from the validated one. Repository
+tags follow the client version (`v0.2.0`), created when the package is published.
+
+The MCP that the teams already have installed (the «kortex» line with signed automatic updates) keeps its own version scheme
+(`AAAAMMDD.HHMM-<commit>`); its continuity line lives in [`continuidad/`](continuidad/).
 
 ## Prerequisites
 
@@ -45,7 +54,7 @@ Use this to always run the given tagged release without maintaining a local clon
     "kortex": {
       "command": "uvx",
       "args": [
-        "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v1.0.0.zip",
+        "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v0.2.0.zip",
         "kortex-mcp"
       ],
       "env": {
@@ -98,7 +107,7 @@ winget install --id=astral-sh.uv -e
 claude mcp add kortex \
   --env KORTEX_API_URL=https://<kortex_data_plane_url> \
   --env KORTEX_API_KEY=kx_live_<id>_<secret> \
-  -- uvx --from https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v1.0.0.zip kortex-mcp
+  -- uvx --from https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v0.2.0.zip kortex-mcp
 ```
 
 Add `--scope user` to make the server available in every project (the default scope is the current project only). Check it with `claude mcp list` or `/mcp` inside a session.
@@ -113,7 +122,7 @@ Create `.cursor/mcp.json` in your project (or `~/.cursor/mcp.json` for all proje
     "kortex": {
       "command": "uvx",
       "args": [
-        "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v1.0.0.zip",
+        "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v0.2.0.zip",
         "kortex-mcp"
       ],
       "env": {
@@ -136,7 +145,7 @@ Create `.vscode/mcp.json` in your workspace (note the top-level key is `servers`
       "type": "stdio",
       "command": "uvx",
       "args": [
-        "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v1.0.0.zip",
+        "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v0.2.0.zip",
         "kortex-mcp"
       ],
       "env": {
@@ -220,7 +229,7 @@ or set the variables. **This repository is public: no real pool ids, client ids,
 
 ```
 kortex-mcp login      # user, password (not echoed, never stored) and the 6-digit code of your authenticator app (SRP + TOTP)
-kortex-mcp estado     # environment, session state and releases of the MCP and of the server (never prints tokens)
+kortex-mcp estado     # environment, session state, client version, platform release and API contract (never prints tokens)
 kortex-mcp logout     # revokes the refresh token and purges the local session
 ```
 
@@ -266,7 +275,7 @@ npx @modelcontextprotocol/inspector \
 npx @modelcontextprotocol/inspector \
   -e KORTEX_API_KEY=kx_live_<token>  \
   -e KORTEX_API_URL=https://<kortex_data_plane_url> \
-  uvx --from https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v1.0.0.zip kortex-mcp
+  uvx --from https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v0.2.0.zip kortex-mcp
 ```
 
 # SKILL

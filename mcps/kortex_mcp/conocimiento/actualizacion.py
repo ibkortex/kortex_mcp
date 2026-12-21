@@ -27,7 +27,6 @@ import base64
 import hashlib
 import json
 import re
-from importlib.metadata import PackageNotFoundError, version as _version
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -48,10 +47,8 @@ class NoPosterior(Rechazo):
 
 
 def instalada() -> str | None:
-    try:
-        v = _version("kortex-mcp")
-    except PackageNotFoundError:
-        return None
+    """Versión instalada del CLIENTE (paquete kortex-mcp, version_cliente.py); nunca la release de la plataforma."""
+    from ..version_cliente import __version__ as v
     return v if VERSION_RX.match(v) else None
 
 

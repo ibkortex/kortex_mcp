@@ -53,15 +53,16 @@ ${base}/<paquete>.whl|.zip    el artefacto, en el MISMO host que el canal (el ve
 
 Reglas:
 - `kortex_mcp` es público: en este repositorio no figuran URLs internas, cuentas, ARNs ni nombres de bucket reales del canal.
-- La release publicada sale de `VERSION` (fuente única) y la etiqueta `vX.Y.Z` del repositorio debe coincidir con ella y con
-  `origen.etiqueta` del manifiesto.
+- La versión publicada es la del CLIENTE MCP (`mcps/kortex_mcp/version_cliente.py`, semver propio) y la etiqueta `vX.Y.Z` del
+  repositorio debe coincidir con ella y con `origen.etiqueta` del manifiesto. No es la release de la plataforma Kortex (`VERSION`,
+  cabecera `X-Kortex-Release`) ni la del contrato (`knowledge-api/1`).
 - El MCP no instala nada por sí mismo: `kortex-mcp actualizacion` solo informa de una versión firmada posterior.
 
 ## 4. Procedimiento de publicación
 
 | Paso | Quién | Qué |
 |---|---|---|
-| 1 | Desarrollo | Sube `VERSION`, etiqueta `vX.Y.Z` tras revisión y merge a la rama de release |
+| 1 | Desarrollo | Sube `version_cliente.py`, etiqueta `vX.Y.Z` tras revisión y merge a la rama de release |
 | 2 | Pipeline de publicación | Construye el paquete desde la etiqueta (reproducible), calcula `sha256` y `tamano`, compone `manifest.json` |
 | 3 | Propietario del producto | Aprueba la publicación (aprobación manual del pipeline) |
 | 4 | Pipeline (asume `<rol-publicacion-mcp>`) | `kms:Sign` con `MessageType = RAW`, `ECDSA_SHA_256` sobre los bytes exactos del manifiesto; guarda la firma en base64 |
