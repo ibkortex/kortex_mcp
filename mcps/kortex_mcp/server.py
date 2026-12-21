@@ -1,15 +1,23 @@
 """
-Kortex data plane MCP server for Claude Desktop.
+Kortex MCP server (single official MCP): data plane + knowledge-api/1.
 
-Exposes two tools backed by the Kortex backend data plane API:
+Always exposes the two data plane tools, backed by the Kortex backend data plane API:
 
   list_collections  — discover all collections accessible to the configured API key,
                       including their description and available version labels
   retrieve          — semantic search across accessible collections via Bedrock
 
-Configuration (environment variables):
-  KORTEX_API_URL   Base URL of the Kortex backend  (default: http://localhost:8080)
-  KORTEX_API_KEY   API key in kx_live_... format    (required)
+and, when the knowledge login is configured, the knowledge tools of mcps/kortex_mcp/conocimiento
+(perfil, consultar, ver_evidencia, estructura, dudas, responder_duda, estado_documentos,
+estado_cargas, estado_sesion) over ${KORTEX_API_URL}/knowledge/v1 with the user's own token
+(`kortex-mcp login`: Cognito SRP + TOTP, public client mcp-local, tokens encrypted at rest).
+
+Configuration (environment variables, or ~/.kortex/config.json for the knowledge login):
+  KORTEX_API_URL            Base URL of the Kortex API  (default: http://localhost:8080)
+  KORTEX_API_KEY            API key in kx_live_... format (list_collections, retrieve)
+  KORTEX_COGNITO_POOL_ID    knowledge login: official user pool id of the environment
+  KORTEX_COGNITO_CLIENT_ID  knowledge login: public app client mcp-local (no secret)
+  KORTEX_COGNITO_REGION     knowledge login: region (default: prefix of the pool id)
 
 Personal keys are generated in Kortex → Integraciones → Servidor MCP and act on
 behalf of the user who created them.
@@ -40,18 +48,20 @@ from typing import Optional
 import httpx
 from mcp.server.mcpserver import MCPServer
 
+from .conocimiento import config as _config_conocimiento
+
 # ── MCP server ────────────────────────────────────────────────────────────────
 
-mcp = MCPServer(
-    "Kortex",
-    instructions=(
-        "You have access to the Kortex enterprise data plane. "
-        "Call list_collections first to discover what collections are available and which "
-        "version labels you can query. Use retrieve to perform semantic search — it queries "
-        "Amazon Bedrock Knowledge Bases and returns the most relevant passages from the "
-        "collections in scope."
-    ),
+INSTRUCTIONS = (
+    "You have access to the Kortex enterprise data plane. "
+    "Call list_collections first to discover what collections are available and which "
+    "version labels you can query. Use retrieve to perform semantic search — it queries "
+    "Amazon Bedrock Knowledge Bases and returns the most relevant passages from the "
+    "collections in scope."
 )
+
+# Data plane only, kept for compatibility. The console script serves crear_servidor().
+mcp = MCPServer("Kortex", instructions=INSTRUCTIONS)
 
 # ── HTTP helpers ──────────────────────────────────────────────────────────────
 
@@ -68,7 +78,7 @@ _USER_AGENT = f"kortex-mcp/{__version__}"
 
 def _client() -> httpx.Client:
     # Read lazily on every call so the tools always use the current environment.
-    base_url = (os.environ.get("KORTEX_API_URL") or _DEFAULT_API_URL).rstrip("/")
+    base_url = (os.environ.get("KORTEX_API_URL") or _config_conocimiento.api_url_configurada() or _DEFAULT_API_URL).rstrip("/")
     api_key = os.environ.get("KORTEX_API_KEY", "")
     if not api_key:
         raise RuntimeError("KORTEX_API_KEY is not set")
@@ -145,26 +155,40 @@ def retrieve(
         return resp.json()
 
 
+# ── single served MCP: data plane + knowledge ─────────────────────────────────
+
+
+def crear_servidor(conocimiento=None, fabrica=None) -> MCPServer:
+    """
+    The served MCP: list_collections and retrieve always; estado_sesion always; and the
+    knowledge-api/1 tools when the knowledge login is configured (no network at start-up:
+    each knowledge tool reads the encrypted session when called, so a later `kortex-mcp
+    login` works without restarting the server).
+    """
+    from .conocimiento import herramientas
+
+    if conocimiento is None:
+        conocimiento = _config_conocimiento.configurado()
+    instrucciones = INSTRUCTIONS + " " + (herramientas.INSTRUCCIONES if conocimiento else (
+        "Kortex knowledge tools are not configured on this machine: if the user asks for them, call estado_sesion."))
+    srv = MCPServer("Kortex", instructions=instrucciones)
+    srv.tool()(list_collections)
+    srv.tool()(retrieve)
+    herramientas.registrar_estado(srv)
+    if conocimiento:
+        herramientas.registrar(srv, fabrica)
+    return srv
+
+
 # ── entry point ───────────────────────────────────────────────────────────────
 
 
-def main() -> None:
-    """Console-script entry point: validate the configuration, then serve over stdio."""
-    # stdout carries the MCP protocol on stdio — diagnostics must go to stderr.
-    if not os.environ.get("KORTEX_API_KEY"):
-        print(
-            "[kortex-mcp] KORTEX_API_KEY is not set — exiting.\n"
-            "[kortex-mcp] Generate a personal key in Kortex → Integraciones → Servidor MCP "
-            "and pass it in the \"env\" block of your MCP client config.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-    if not os.environ.get("KORTEX_API_URL"):
-        print(
-            f"[kortex-mcp] KORTEX_API_URL is not set — defaulting to {_DEFAULT_API_URL}",
-            file=sys.stderr,
-        )
-    mcp.run()
+def main(argv: Optional[list[str]] = None) -> None:
+    """Console-script entry point (`kortex-mcp`). Without arguments, serve over stdio as before."""
+    # stdout carries the MCP protocol on stdio — diagnostics go to stderr (see cli.py).
+    from .cli import main as cli_main
+
+    sys.exit(cli_main(argv))
 
 
 if __name__ == "__main__":
