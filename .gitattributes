@@ -1,2 +1,5 @@
 # La release se lee byte a byte (contenido exacto "X.Y.Z\n"): sin conversión a CRLF al hacer checkout en Windows.
 VERSION text eol=lf
+
+# Línea de continuidad del MCP instalado: bytes exactos (literal importado del ZIP distribuido y su evolución)
+continuidad/** text eol=lf
