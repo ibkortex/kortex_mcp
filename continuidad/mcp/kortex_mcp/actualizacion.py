@@ -26,7 +26,8 @@ con «Sí», la marca como aceptada (el usuario decide; el código solo no basta
 Aplicar (al arrancar el servidor: mcp\\kortex.py sin argumentos —stdio, Claude Desktop—, serve o servir): se vuelve a comprobar TODO
 con el anillo de la versión instalada, copia de seguridad de lo que se sustituye, ficheros nuevos y prueba de arranque de la versión
 nueva en un proceso aparte (carga el paquete, crea el servidor y comprueba que siguen las herramientas del perfil consulta); si algo
-falla, se restaura la copia y se sigue con la anterior (ultima.json dice por qué). Un cerrojo evita que dos arranques a la vez apliquen.
+falla, se restaura la copia y se sigue con la anterior (ultimo_fallo.json dice por qué; ultima.json sigue apuntando a la última
+actualización buena y a su copia, para volver-atras). Un cerrojo evita que dos arranques a la vez apliquen.
 
 Solo actúa en una instalación del ZIP (carpeta con VERSION.txt y .venv, sin .git): en el repositorio de desarrollo no hace nada.
 Nunca toca %USERPROFILE%\\.kortex salvo su carpeta actualizaciones (y los registros del servidor al reiniciar)."""
@@ -573,8 +574,9 @@ def _aplicar(lista, python, ejecutar) -> str | None:
         except Exception as e2:  # noqa: BLE001
             _log(f"¡la restauración también falló!: {e2}")
         (DIR / "lista.json").unlink(missing_ok=True)
-        (DIR / "ultima.json").write_text(json.dumps({"error": str(e)[:500], "version": lista["version"], "se_mantiene": antes,
-                                                     "en": time.strftime("%Y-%m-%dT%H:%M:%S")}, ensure_ascii=False), encoding="utf-8")
+        # el fallo va aparte: ultima.json sigue apuntando a la última actualización BUENA (y a su copia), para volver-atras
+        (DIR / "ultimo_fallo.json").write_text(json.dumps({"error": str(e)[:500], "version": lista["version"], "se_mantiene": antes,
+                                                           "en": time.strftime("%Y-%m-%dT%H:%M:%S")}, ensure_ascii=False), encoding="utf-8")
         return None
     (DIR / "lista.json").unlink(missing_ok=True)
     shutil.rmtree(_carpeta(lista["version"]), ignore_errors=True)

@@ -227,8 +227,9 @@ def test_si_la_version_nueva_no_arranca_vuelve_sola_a_la_anterior(instalacion, c
     preparar(instalacion, claves)
     assert A.aplicar_pendiente(python="py", ejecutar=_falla) is None
     assert A.local() == "20261221.1000-aaaaaaaaaaaa" and not (instalacion.raiz / "mcp" / "kortex_mcp" / "nuevo.py").exists()
-    u = json.loads((A.DIR / "ultima.json").read_text(encoding="utf-8"))
+    u = json.loads((A.DIR / "ultimo_fallo.json").read_text(encoding="utf-8"))
     assert "no arranca" in u["error"] and u["se_mantiene"] == "20261221.1000-aaaaaaaaaaaa"
+    assert not (A.DIR / "ultima.json").exists()                     # la última actualización BUENA no se pisa
 
 
 def test_paquete_con_distribucion_invalida_no_se_aplica(instalacion, claves):
