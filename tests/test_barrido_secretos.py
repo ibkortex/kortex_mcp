@@ -36,12 +36,21 @@ def test_sin_bytecode_versionado():
     ("d1a2b3c4d5e6" + ".cloud" + "front.net", "dominio CloudFront"),
     ("abc123def4" + ".execute" + "-api.eu-west-1.amazonaws.com", "dominio API Gateway"),
     ("persona" + "@" + "empresa.es", "correo"),
+    ("https://cognito" + "-idp.eu-west-1.amazonaws.com/", "endpoint Cognito"),
+    ("AWS_ACCOUNT=" + "1" * 12, "cuenta AWS"),
+    ("C:" + "\\Users\\" + "nombre.apellido\\git", "ruta de usuario Windows"),
 ])
 def test_detecta_cada_patron(muestra, tipo):
     assert (tipo, 1) in B.hallazgos_en_texto(f"x = '{muestra}'")
 
 
 @pytest.mark.parametrize("muestra", ["kx_live_<id>_<secret>", "ana" + "@example.com", "https://api.prueba.invalid",
-                                     "zz-prueba-1_pool"])
+                                     "zz-prueba-1_pool", "%USERPROFILE%\\.kortex", "C:\\Users\\<usuario>",
+                                     "sha256 " + "1" * 64])
 def test_no_marca_marcadores(muestra):
     assert B.hallazgos_en_texto(muestra) == []
+
+
+def test_historial_de_la_rama_barrible():
+    """El modo --historial funciona sobre el propio repositorio (el resultado del rango a subir se revisa aparte)."""
+    assert isinstance(B.barrer_historial("HEAD~1..HEAD"), list)
