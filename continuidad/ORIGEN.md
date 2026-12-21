@@ -55,7 +55,7 @@ de `mcp/distribucion/` y `instalar.ps1` y `mcp/arrancar.ps1` solo difieren del c
 | Ruta en la instalación | Ruta en 8448f37 | Bytes | SHA-256 original (ZIP) | En el commit 8448f37 | Marcadores | SHA-256 en este repositorio |
 |---|---|---|---|---|---|---|
 | `INSTALAR_CON_CLAUDE_CODE.md` | `mcp/distribucion/INSTALAR_CON_CLAUDE_CODE.md` | 5191 | `53a57e783b6b0883155110e5e4d442cbdfb42695e4851fa518fd6ebcd0538135` | idéntico | — | igual al original |
-| `LIMITES_V1.md` | `mcp/distribucion/LIMITES_V1.md` | 6741 | `e151076f6d3e0e63e6355820a7e9bac5ef43d1bc97ff8b51bf6639af26758d6e` | idéntico | — | igual al original |
+| `LIMITES_V1.md` | `mcp/distribucion/LIMITES_V1.md` | 6741 | `e151076f6d3e0e63e6355820a7e9bac5ef43d1bc97ff8b51bf6639af26758d6e` | idéntico | — | **retirado del árbol público** (riesgos residuales de seguridad de la v1; se conserva en el repo privado de origen, `8448f37:mcp/distribucion/LIMITES_V1.md`) |
 | `VERSION.txt` | `VERSION.txt` | 174 | `0dec4421921cd6da30a88b5ceaaa3cff71fce6d43bb430bdd1fa6d7828f7446b` | — (lo genera el empaquetado) | — | no versionado |
 | `actualizar_in_situ.py` | `mcp/distribucion/actualizar_in_situ.py` | 62473 | `f559dff9bf89d0f5ea962d48221d01a17a92cc22a800744fb27dfcf440c28904` | idéntico | — | igual al original |
 | `descubrir_instalacion.py` | `mcp/distribucion/descubrir_instalacion.py` | 16776 | `a158f3cab487028318d1b1ecd015a89924c2706cd8db91165fdb94dfa2f6c472` | idéntico | — | igual al original |
@@ -94,3 +94,10 @@ de `mcp/distribucion/` y `instalar.ps1` y `mcp/arrancar.ps1` solo difieren del c
 | `mcp/requirements-fijas.txt` | `mcp/requirements-fijas.txt` | 509 | `77b9ffab134a55460315a68da5380bde3597cacad49e02a344df053651db5738` | idéntico | — | igual al original |
 | `mcp/requirements-hashes.txt` | `mcp/requirements-hashes.txt` | 59753 | `8b948814fd08dcd0d400ef1004ae87c37779a5da513c621f59a3bcc52b6b952e` | idéntico | — | igual al original |
 | `mcp/requirements.txt` | `mcp/requirements.txt` | 182 | `e834035fe8acaf2a0345f69d033612d3ddf745bcf8a0cb4300d3d5a8c3e6bc14` | idéntico | — | igual al original |
+
+## Contenido no publicable en este repositorio (21/12/2026)
+
+Este repositorio es **público**. Además de no contener secretos, no publica documentación interna de riesgos ni configuración real:
+`LIMITES_V1.md` (riesgos residuales de los clientes v1 en los equipos) se retiró del árbol antes de consolidar en `develop` y no viaja
+en la versión puente (es documentación, no código de la instalación). Los valores reales de la PoC solo existen en
+`continuidad/distribucion.local.json`, ignorado por git. `verificar_origen.py` sigue comprobando el fichero contra el commit literal.
