@@ -1,4 +1,4 @@
-"""Cuentas del MCP y cifrado DPAPI de Windows (ligado a la cuenta de Windows de quien hace el login: otro usuario u otra máquina no
+"""Cuentas del MCP y cifrado DPAPI (21/12/2026, versión puente: lo usan la sesión oficial y la invalidación de las sesiones de la PoC) de Windows (ligado a la cuenta de Windows de quien hace el login: otro usuario u otra máquina no
 lo descifra).
 
 23/11/2026, MFA obligatorio en los dos pools: ya NO se guarda la contraseña. Aquí queda solo QUÉ usuario hizo login en cada cuenta
@@ -106,49 +106,17 @@ def usuario(perfil: str, cuenta: str) -> str | None:
     return (_leer(_fichero(perfil)).get(cuenta) or {}).get("usuario")
 
 
-def grupos_ingesta(renovar=True, reloj=None) -> set:
-    """Grupos de Cognito del usuario de la sesión de la ingesta (claim «cognito:groups» del token de acceso). 27/11/2026 (v2): solo de un
-    token VIGENTE: si ha caducado se intenta renovar con el refresco (lo que dice Cognito ahora) y, si no se puede, sin grupos (nada de
-    enseñar las herramientas de administración con un token caducado). La API sigue comprobando el grupo en cada petición."""
-    import base64
-    import time
-    f = config.carpeta() / f"sesion_{perfil_de_cuenta('admin', 'ingesta')}_ingesta.json"
-    try:
-        t = json.loads(dpapi_descifrar(f.read_bytes()).decode("utf-8"))
-    except Exception:  # noqa: BLE001 — sin sesión, ilegible o fuera de Windows: sin grupos
-        return set()
-
-    def claims(jwt):
-        try:
-            cuerpo = (jwt or "").split(".")[1]
-            return json.loads(base64.urlsafe_b64decode(cuerpo + "=" * (-len(cuerpo) % 4)))
-        except Exception:  # noqa: BLE001
-            return {}
-    acceso = t.get("acceso") or ""
-    if int(claims(acceso).get("exp") or 0) - 60 <= (reloj or time.time)():
-        if not renovar:
-            return set()
-        try:
-            from .sesion import Sesion
-            acceso = Sesion(perfil_de_cuenta("admin", "ingesta"), "ingesta").token()
-        except Exception:  # noqa: BLE001 — sin red o refresco revocado/caducado: sin grupos
-            return set()
-    return set(claims(acceso).get("cognito:groups") or [])
-
-
 def perfil_efectivo() -> str:
-    """MCP único (23/11/2026): quien es admin de la KB ve todas las herramientas; el resto, solo las de consulta. 24/11/2026, login
-    único: admin = el usuario de la ingesta está en el grupo kb-admin (lo decide AWS, no la persona)."""
-    if config.LOGIN_UNICO:
-        return "admin" if config.GRUPO_ADMIN in grupos_ingesta() else "consulta"
-    return "admin" if "kb" in cuentas("admin") else "consulta"
+    """21/12/2026 (versión puente): contra el servicio oficial solo se ofrece el perfil consulta. La administración (KB, KQE, ORG) va
+    por la web oficial con su propia autorización; las herramientas de administración de la PoC no se exponen por el MCP."""
+    return "consulta"
 
 
 def perfil_de_cuenta(perfil: str, cuenta: str) -> str:
     """Perfil donde están las credenciales de esa cuenta. El admin usa el login de ingesta del perfil consulta si no tiene uno propio
     (con el login único, el usuario de ingesta se guarda una sola vez, en consulta). 24/11/2026, login único: la ingesta y la KB
     usan SIEMPRE la sesión de consulta; los logins antiguos del perfil admin (genéricos ya borrados) se ignoran."""
-    if config.LOGIN_UNICO and perfil == "admin" and cuenta in ("ingesta", "kb"):
+    if perfil == "admin" and cuenta in ("ingesta", "kb"):
         return "consulta"
     if perfil == "admin" and cuenta == "ingesta" and "ingesta" not in cuentas("admin") and "ingesta" in cuentas("consulta"):
         return "consulta"

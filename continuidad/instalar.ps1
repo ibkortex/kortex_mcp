@@ -22,10 +22,11 @@ $kortex = Join-Path $env:USERPROFILE ".kortex"
 $env:PYTHONIOENCODING = "utf-8"
 
 function Buscar-Python {
-    foreach ($c in @(@("py", "-3.13"), @("py", "-3.12"), @("py", "-3.11"), @("py", "-3"), @("python"), @("python3"))) {
+    # 21/12/2026: Python 3.14 o superior (política vigente: nunca 3.13 ni anteriores)
+    foreach ($c in @(@("py", "-3.14"), @("py", "-3"), @("python"), @("python3"))) {
         try {
             $v = & $c[0] $c[1..9] -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null
-            if ($LASTEXITCODE -eq 0 -and $v -and [version]$v -ge [version]"3.11") { return , $c }
+            if ($LASTEXITCODE -eq 0 -and $v -and [version]$v -ge [version]"3.14") { return , $c }
         } catch { }
     }
     return $null
@@ -34,7 +35,7 @@ function Buscar-Python {
 if ($Paso -eq "preparar") {
     if (-not (Test-Path $py)) {
         $base = Buscar-Python
-        if (-not $base) { Write-Host "FALTA_PYTHON: hace falta Python 3.11 o superior (python.org o Portal de empresa)."; exit 10 }
+        if (-not $base) { Write-Host "FALTA_PYTHON: hace falta Python 3.14 o superior (python.org o Portal de empresa)."; exit 10 }
         Write-Host "Creando el entorno con: $($base -join ' ')"
         & $base[0] $base[1..9] -m venv $venv
         if ($LASTEXITCODE -ne 0) { Write-Host "No se pudo crear el entorno .venv"; exit 11 }
