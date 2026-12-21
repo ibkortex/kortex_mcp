@@ -172,6 +172,72 @@ Each result includes `collectionId`, `versionLabel`, `content`, `score`, and `so
 Requesting a collection outside the API key's scope returns a 403 — Claude cannot query collections it has not been granted access to.
 
 
+## Knowledge tools (`knowledge-api/1`)
+
+The same MCP (there is only one) adds the Kortex knowledge tools when the official login is configured. They call only
+`${KORTEX_API_URL}/knowledge/v1` with **the user's own access token**; every permission is computed by the API from that token on
+each request. No tool takes identity, role, scope-of-reading or permission arguments, and the client refuses to send such fields.
+
+| Tool | Endpoint | Notes |
+|---|---|---|
+| `perfil` | `GET /me` | your scopes (`contrato:equipo`), roles and capabilities |
+| `consultar(pregunta, modo?)` | `POST /consulta` | answer + literal citations (`consulta-v1`); abstains when the documentation does not support an answer |
+| `ver_evidencia(documento, segmento?)` | `GET /documentos/{doc}/segmentos` | literal text to check a citation |
+| `estructura(id? \| entidad?)` | `GET /estructuras` | full procedure / template, step by step |
+| `dudas(ambito?, limite?, cursor?)` | `GET /dudas` | open questions to your teams |
+| `responder_duda(duda, opcion?, texto?, confirmar?)` | `POST /dudas/{duda}/respuesta` | two steps (preview → `confirmar=<code>`), `Idempotency-Key` |
+| `estado_documentos(...)` | `GET /documentos[/{doc}]` | read only |
+| `estado_cargas(...)` | `GET /cargas[/{carga}]` | read only |
+| `estado_sesion` | — | local: how to configure / log in |
+
+### Configuration
+
+Ask the Kortex team for your `config.json` and save it as `~/.kortex/config.json` (Windows: `%USERPROFILE%\.kortex\config.json`),
+or set the variables. **This repository is public: no real pool ids, client ids, domains or keys are ever committed here.**
+
+```json
+{"entorno": "dev", "entornos": {"dev": {"api_url": "https://<api-of-the-environment>",
+  "cognito_pool_id": "<region>_<pool>", "cognito_client_id": "<public client mcp-local>"}}}
+```
+
+| Variable | |
+|---|---|
+| `KORTEX_API_URL` | base URL of the official API (https) |
+| `KORTEX_COGNITO_POOL_ID` / `KORTEX_COGNITO_CLIENT_ID` / `KORTEX_COGNITO_REGION` | official pool and public client `mcp-local` (no secret) |
+| `KORTEX_ENTORNO` or `--entorno` | environment of `config.json` |
+| `KORTEX_ACTUALIZACION_URL` | optional: official channel of signed update manifests |
+
+### Login
+
+```
+kortex-mcp login      # user, password (not echoed, never stored) and the 6-digit code of your authenticator app (SRP + TOTP)
+kortex-mcp estado     # environment and session state (never prints tokens)
+kortex-mcp logout     # revokes the refresh token and purges the local session
+```
+
+The session lasts 30 days (refresh token of the public client). Tokens are encrypted at rest with Windows DPAPI under
+`~/.kortex/<entorno>/sesion.dpapi`. On other operating systems there is no supported secure store yet, so the login **fails closed**
+(nothing is written). If your account has no authenticator app yet, sign in once on the official web first.
+
+Local HTTP transport (for policies that do not allow stdio servers): `kortex-mcp serve --http-local [--port 8765]` listens only on
+127.0.0.1, checks Host/Origin and requires a local bearer file (`kortex-mcp registro` prints the `claude mcp add` command).
+
+### Signed updates
+
+`kortex-mcp actualizacion` reads `${KORTEX_ACTUALIZACION_URL}/manifest.json` and `manifest.json.sig` and accepts them only if the
+ECDSA P-256 / SHA-256 signature verifies with the public key shipped in the package (`conocimiento/clave_publica_mcp.pub`); then it
+checks schema `kortex-mcp-manifest/3`, a strictly newer version, https URL on the same channel host, size and SHA-256. It never
+installs anything. The private key lives in KMS and never in this repository; until the real public key replaces the placeholder,
+no update is offered. Contract: `mcps/kortex_mcp/conocimiento/actualizacion.py`.
+
+### Development
+
+```
+uv sync --python 3.14
+uv run --python 3.14 pytest
+uv run --python 3.14 python tools/barrido_secretos.py   # fails if real ids, keys, domains or e-mails appear
+```
+
 ## Testing with MCP Inspector
 
 [MCP Inspector](https://github.com/modelcontextprotocol/inspector) wraps the server process and opens a local web UI where you can call tools interactively — no Claude Desktop needed.
