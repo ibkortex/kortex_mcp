@@ -3,6 +3,15 @@
 MCP server that exposes the Kortex data plane to MCP clients (Claude Desktop, Claude Code, Cursor, VS Code).
 Wraps the two data plane endpoints so Claude can discover and search enterprise datasets without leaving the conversation.
 
+## Release
+
+Kortex **v1.0.0** (component id `kortex-mcp`). The single source of the release is the `VERSION` file at the repository root
+(exact content `1.0.0` plus a newline): the package version is built from it (`[tool.hatch.version]` in `pyproject.toml`) and the
+code reads it through `mcps/kortex_mcp/release.py` (`kortex-mcp --version`, `User-Agent: kortex-mcp/1.0.0`, MCP `serverInfo`).
+The knowledge API announces its own release in the `X-Kortex-Release` response header; `kortex-mcp estado` and the `estado_sesion`
+tool show both and warn (without blocking) when the major versions differ. The API contract (`knowledge-api/1`) is versioned
+independently of the release. The `v1.0.0` tag used in the installation URLs below is created when the release is published.
+
 ## Prerequisites
 
 - Python 3.11+
@@ -36,7 +45,7 @@ Use this to always run the given tagged release without maintaining a local clon
     "kortex": {
       "command": "uvx",
       "args": [
-        "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v0.1.0.zip",
+        "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v1.0.0.zip",
         "kortex-mcp"
       ],
       "env": {
@@ -89,7 +98,7 @@ winget install --id=astral-sh.uv -e
 claude mcp add kortex \
   --env KORTEX_API_URL=https://<kortex_data_plane_url> \
   --env KORTEX_API_KEY=kx_live_<id>_<secret> \
-  -- uvx --from https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v0.1.0.zip kortex-mcp
+  -- uvx --from https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v1.0.0.zip kortex-mcp
 ```
 
 Add `--scope user` to make the server available in every project (the default scope is the current project only). Check it with `claude mcp list` or `/mcp` inside a session.
@@ -104,7 +113,7 @@ Create `.cursor/mcp.json` in your project (or `~/.cursor/mcp.json` for all proje
     "kortex": {
       "command": "uvx",
       "args": [
-        "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v0.1.0.zip",
+        "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v1.0.0.zip",
         "kortex-mcp"
       ],
       "env": {
@@ -127,7 +136,7 @@ Create `.vscode/mcp.json` in your workspace (note the top-level key is `servers`
       "type": "stdio",
       "command": "uvx",
       "args": [
-        "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v0.1.0.zip",
+        "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v1.0.0.zip",
         "kortex-mcp"
       ],
       "env": {
@@ -211,7 +220,7 @@ or set the variables. **This repository is public: no real pool ids, client ids,
 
 ```
 kortex-mcp login      # user, password (not echoed, never stored) and the 6-digit code of your authenticator app (SRP + TOTP)
-kortex-mcp estado     # environment and session state (never prints tokens)
+kortex-mcp estado     # environment, session state and releases of the MCP and of the server (never prints tokens)
 kortex-mcp logout     # revokes the refresh token and purges the local session
 ```
 
@@ -228,7 +237,8 @@ Local HTTP transport (for policies that do not allow stdio servers): `kortex-mcp
 ECDSA P-256 / SHA-256 signature verifies with the public key shipped in the package (`conocimiento/clave_publica_mcp.pub`); then it
 checks schema `kortex-mcp-manifest/3`, a strictly newer version, https URL on the same channel host, size and SHA-256. It never
 installs anything. The private key lives in KMS and never in this repository; until the real public key replaces the placeholder,
-no update is offered. Contract: `mcps/kortex_mcp/conocimiento/actualizacion.py`.
+no update is offered. Contract: `mcps/kortex_mcp/conocimiento/actualizacion.py`. Key custody, publication channel, rotation and
+compromise procedure: [`docs/FIRMA_Y_PUBLICACION.md`](docs/FIRMA_Y_PUBLICACION.md).
 
 ### Development
 
@@ -256,7 +266,7 @@ npx @modelcontextprotocol/inspector \
 npx @modelcontextprotocol/inspector \
   -e KORTEX_API_KEY=kx_live_<token>  \
   -e KORTEX_API_URL=https://<kortex_data_plane_url> \
-  uvx --from https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v0.1.0.zip kortex-mcp
+  uvx --from https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v1.0.0.zip kortex-mcp
 ```
 
 # SKILL

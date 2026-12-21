@@ -3,8 +3,10 @@
    kortex-mcp                              servir por stdio (lo que lanzan uvx y los clientes MCP; como hasta ahora)
    kortex-mcp serve [--http-local] [--port 8765]
                                            stdio, o HTTP solo en 127.0.0.1 con ficha local (para políticas que no admiten stdio)
-   kortex-mcp login | logout | estado      sesión de conocimiento: usuario, contraseña y código TOTP; la contraseña no se guarda
+   kortex-mcp login | logout | estado      sesión de conocimiento: usuario, contraseña y código TOTP; la contraseña no se guarda.
+                                           «estado» muestra además la release del MCP y la del servidor (X-Kortex-Release)
    kortex-mcp registro [--port 8765]       la orden «claude mcp add» para el modo HTTP local (con su ficha)
+   kortex-mcp --version                    release del MCP
    kortex-mcp actualizacion                comprueba si el canal oficial ofrece una versión FIRMADA posterior (no instala nada)
    --entorno <nombre>                      entorno de ~/.kortex/config.json (dev, prod…); también KORTEX_ENTORNO
 
@@ -58,8 +60,22 @@ def _logout() -> int:
     return 0
 
 
-def _estado() -> int:
+def _sondear_servidor(cfg, fabrica=None) -> None:
+    """Con sesión vigente, una lectura de GET /me para conocer la release del servidor (cabecera X-Kortex-Release).
+    Solo informativa: cualquier fallo se ignora y `estado` sigue (nunca bloquea ni imprime el error con datos de sesión)."""
+    from .conocimiento import cliente, sesion
+    if cfg.faltan() or not sesion.vigente(sesion.Almacen().leer()):
+        return
+    try:
+        (fabrica or cliente.Cliente)().perfil()
+    except Exception:  # noqa: BLE001 — informativo
+        pass
+
+
+def _estado(fabrica=None) -> int:
+    from . import release
     from .conocimiento import config, herramientas
+    print(f"Release del MCP: {release.identificacion()}")
     try:
         cfg = config.cargar()
     except config.ConfigIncompleta as e:
@@ -69,6 +85,7 @@ def _estado() -> int:
           f"{config.fichero_config() if config.fichero_config().exists() else 'solo variables de entorno'}")
     print(f"API de conocimiento: {cfg.knowledge_url if cfg.api_url else '— (falta KORTEX_API_URL)'}")
     print("Clave personal (list_collections, retrieve): " + ("definida" if os.environ.get("KORTEX_API_KEY") else "no definida"))
+    _sondear_servidor(cfg, fabrica)
     print(herramientas.estado_sesion_texto())
     return 0
 
@@ -137,8 +154,10 @@ def _registro(puerto) -> int:
 
 
 def main(argv=None) -> int:
+    from . import release
     ap = argparse.ArgumentParser(prog="kortex-mcp", description="Servidor MCP de Kortex (plano de datos y conocimiento)")
     ap.add_argument("orden", nargs="?", default="serve", choices=ORDENES)
+    ap.add_argument("--version", action="version", version=release.identificacion())
     ap.add_argument("--http-local", action="store_true", help="serve: HTTP solo en 127.0.0.1 con ficha local, en vez de stdio")
     ap.add_argument("--port", "--puerto", dest="puerto", type=int, default=None, help="puerto local del modo HTTP (8765)")
     ap.add_argument("--entorno", default=None, help="entorno de config.json (dev, prod…)")

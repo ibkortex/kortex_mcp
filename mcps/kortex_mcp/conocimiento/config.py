@@ -11,7 +11,7 @@ El entorno se elige con `kortex-mcp --entorno <nombre>`, la variable KORTEX_ENTO
 solo tiene uno, ese. La región, si no se indica, sale del id del pool («<región>_<id>»).
 
 Rutas: ${KORTEX_API_URL}/knowledge/v1 (contrato knowledge-api/1). El prefijo solo se puede cambiar con KORTEX_KNOWLEDGE_PREFIX para
-probar contra un servidor local que sirva el MISMO contrato; el MCP no habla con ninguna otra API (ni rutas de la PoC).
+probar contra un servidor local que sirva el MISMO contrato; el MCP no habla con ninguna otra API ni con rutas fuera del contrato.
 
 La sesión cifrada va en una carpeta por entorno dentro de ~/.kortex (KORTEX_HOME para otra), fuera de cualquier repositorio."""
 from __future__ import annotations

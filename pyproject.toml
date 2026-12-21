@@ -1,6 +1,7 @@
 [project]
 name = "kortex-mcp"
-version = "0.2.0"
+# Release: single source in the VERSION file at the repository root (Kortex v1.0.0). See mcps/kortex_mcp/release.py.
+dynamic = ["version"]
 description = "Kortex MCP server: data plane (personal API key) and knowledge-api/1 tools (official login SRP + TOTP), over stdio or local HTTP"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -25,6 +26,10 @@ dev = [
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "VERSION"
+pattern = "^(?P<version>\\d+\\.\\d+\\.\\d+)\\s*$"
 
 [tool.hatch.build.targets.wheel]
 packages = ["mcps"]

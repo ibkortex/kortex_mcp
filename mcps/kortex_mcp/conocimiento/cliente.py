@@ -15,7 +15,8 @@ Reglas del contrato que se aplican también aquí (defensa en profundidad; quien
 - los identificadores de ruta se validan con los patrones del contrato (nada de rutas inyectadas);
 - `X-Trace-Id` propio en cada petición (se devuelve en los errores para soporte);
 - GET se reintenta ante 429/502/503/504 o sin conexión; un POST solo si lleva Idempotency-Key;
-- 401 → se renueva el token una vez.
+- 401 → se renueva el token una vez;
+- la release del servidor (cabecera `X-Kortex-Release`) se anota para `estado` / `estado_sesion` (release.py).
 Nunca se registran ni devuelven tokens."""
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ import uuid
 
 import httpx
 
+from .. import release
 from .sesion import ErrorKortex, Sesion, SesionCaducada
 
 IDENTIDAD = frozenset({"usuario", "lector", "rol", "roles", "permisos", "grupos", "nivel", "ambitos"})
@@ -73,12 +75,12 @@ def _limpios(params: dict | None) -> dict:
 
 class Cliente:
     def __init__(self, sesion: Sesion | None = None, *, transporte: httpx.BaseTransport | None = None, dormir=time.sleep,
-                 user_agent: str = "kortex-mcp"):
+                 user_agent: str | None = None):
         self.sesion = sesion or Sesion()
         self.base = self.sesion.cfg.knowledge_url
         self._transporte = transporte
         self.dormir = dormir
-        self.user_agent = user_agent
+        self.user_agent = user_agent or f"{release.COMPONENTE}/{release.release()}"
 
     # ------------------------------------------------------------------ HTTP
     def pedir(self, metodo: str, ruta: str, *, params: dict | None = None, cuerpo: dict | None = None,
@@ -101,6 +103,7 @@ class Cliente:
                     cab["Idempotency-Key"] = idempotencia
                 try:
                     r = http.request(metodo, ruta, params=params or None, json=cuerpo, headers=cab)
+                    release.anotar_servidor(r.headers.get(release.CABECERA))     # release en servicio (X-Kortex-Release)
                 except httpx.TimeoutException:
                     ultimo = ErrorKortex("La API de conocimiento no ha respondido a tiempo.", trace_id=trace)
                     if not repetible:

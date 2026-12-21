@@ -28,7 +28,7 @@ Claude Desktop config  (claude_desktop_config.json):
       "kortex": {
         "command": "uvx",
         "args": [
-          "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v0.1.0.zip",
+          "--from", "https://github.com/ibkortex/kortex_mcp/archive/refs/tags/v1.0.0.zip",
           "kortex-mcp"
         ],
         "env": {
@@ -42,12 +42,12 @@ Claude Desktop config  (claude_desktop_config.json):
 
 import os
 import sys
-from importlib.metadata import PackageNotFoundError, version
 from typing import Optional
 
 import httpx
 from mcp.server.mcpserver import MCPServer
 
+from . import release as _release
 from .conocimiento import config as _config_conocimiento
 
 # ── MCP server ────────────────────────────────────────────────────────────────
@@ -61,19 +61,16 @@ INSTRUCTIONS = (
 )
 
 # Data plane only, kept for compatibility. The console script serves crear_servidor().
-mcp = MCPServer("Kortex", instructions=INSTRUCTIONS)
+mcp = MCPServer("Kortex", instructions=INSTRUCTIONS, version=_release.release())
 
 # ── HTTP helpers ──────────────────────────────────────────────────────────────
 
 _TIMEOUT = 30.0
 _DEFAULT_API_URL = "http://localhost:8080"
 
-try:
-    __version__ = version("kortex-mcp")
-except PackageNotFoundError:  # running from a source tree that is not installed
-    __version__ = "dev"
+__version__ = _release.release()  # single source: VERSION (see release.py)
 
-_USER_AGENT = f"kortex-mcp/{__version__}"
+_USER_AGENT = f"{_release.COMPONENTE}/{__version__}"
 
 
 def _client() -> httpx.Client:
@@ -171,7 +168,7 @@ def crear_servidor(conocimiento=None, fabrica=None) -> MCPServer:
         conocimiento = _config_conocimiento.configurado()
     instrucciones = INSTRUCTIONS + " " + (herramientas.INSTRUCCIONES if conocimiento else (
         "Kortex knowledge tools are not configured on this machine: if the user asks for them, call estado_sesion."))
-    srv = MCPServer("Kortex", instructions=instrucciones)
+    srv = MCPServer("Kortex", instructions=instrucciones, version=_release.release())
     srv.tool()(list_collections)
     srv.tool()(retrieve)
     herramientas.registrar_estado(srv)

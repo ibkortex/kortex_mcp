@@ -26,6 +26,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
+from .. import release
 from . import config, formato
 from .cliente import Cliente
 from .sesion import ORDEN_LOGIN, Almacen, ErrorKortex, vigente
@@ -84,6 +85,11 @@ class Contexto:
 
 
 def estado_sesion_texto() -> str:
+    """Estado de la sesión (sin red) seguido de la release del MCP y la última que anunció el servidor."""
+    return _estado_sesion() + "\n" + release.texto()
+
+
+def _estado_sesion() -> str:
     try:
         cfg = config.cargar()
     except config.ConfigIncompleta as e:
@@ -99,8 +105,8 @@ def estado_sesion_texto() -> str:
 
 def registrar_estado(srv: MCPServer) -> MCPServer:
     @srv.tool(name="estado_sesion", annotations=LECTURA, structured_output=False,
-              description="Estado de la sesión de conocimiento de Kortex (sin red) y cómo hacer login o configurarla. Llámala si las "
-                          "herramientas de conocimiento dicen que no hay sesión.")
+              description="Estado de la sesión de conocimiento de Kortex (sin red), cómo hacer login o configurarla, y la release del "
+                          "MCP y del servidor. Llámala si las herramientas de conocimiento dicen que no hay sesión.")
     def estado_sesion() -> str:
         return estado_sesion_texto()
     return srv
@@ -223,4 +229,4 @@ def registrar(srv: MCPServer, fabrica=None) -> MCPServer:
 
 def crear(fabrica=None) -> MCPServer:
     """Servidor solo con las herramientas de conocimiento (pruebas); el MCP oficial usa server.crear_servidor()."""
-    return registrar(registrar_estado(MCPServer(name="kortex", instructions=INSTRUCCIONES)), fabrica)
+    return registrar(registrar_estado(MCPServer(name="kortex", instructions=INSTRUCCIONES, version=release.release())), fabrica)
