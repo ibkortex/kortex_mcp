@@ -1,0 +1,2 @@
+# La release se lee byte a byte (contenido exacto "X.Y.Z\n"): sin conversión a CRLF al hacer checkout en Windows.
+VERSION text eol=lf
