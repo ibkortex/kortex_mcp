@@ -5,6 +5,10 @@
                DEV figura como revocada en el anillo de PROD. Se ejecuta ANTES de construir y de firmar.
                  python continuidad/tools/verificar_canal.py separacion --prod continuidad/canales/prod.local.json
                         [--dev continuidad/canales/dev.local.json] [--fase puente|oficial] [--ejemplo] [--previa]
+  solo-prod    el ZIP que se entrega a los equipos para REINSTALAR (D-039: nada se firma con la clave de la PoC) confía solo en la clave de
+               PROD: una única clave vigente, ninguna de DEV activa, las claves ajenas que se indiquen (--ajena PoC=…pem) no valen, sin el
+               ancla de la 20261209 y con la instalación completa.
+                 python continuidad/tools/verificar_canal.py solo-prod --zip KortexMCP_<versión>.zip --ajena PoC=poc.pem --ajena DEV=dev.pem
   en-vivo      lo que sirve el canal DESPUÉS de que S00 lo publique (solo GET, sin autenticación, sin seguir redirecciones): manifiesto y
                firma con el anillo vigente de la configuración, host y ruta del paquete, huella y tamaño del ZIP, versión estrictamente
                posterior a la instalada, y que el paquete trae una configuración de distribución del MISMO entorno, API y canal.
@@ -239,6 +243,47 @@ def en_vivo(dist, instalada: str, get=_urllib_get) -> list[tuple[bool, str]]:
     return r
 
 
+ARCHIVOS_INSTALACION = ("instalar.ps1", "INSTALAR_CON_CLAUDE_CODE.md", "VERSION.txt", "mcp/kortex.py", "mcp/requirements-hashes.txt",
+                        "mcp/kortex_mcp/servidor.py", "mcp/kortex_mcp/oficial/kb.py")
+RESTOS_DE_LA_POC = ("clave_publica_mcp.pem",)         # ancla de confianza de la 20261209: no debe viajar en un paquete de PROD
+
+
+def solo_prod(zip_bytes: bytes, ajenas: dict[str, bytes] | None = None, kid: str | None = None,
+              completo: bool = True) -> list[tuple[bool, str]]:
+    """Reinstalación con la clave de PROD (D-039): comprueba, sobre el ZIP que se entrega a los equipos, que el cliente que instalará
+    confía EXCLUSIVAMENTE en la clave de PROD. `ajenas`: {nombre: PEM pública} de claves que NO deben valer (la de la PoC, la de DEV).
+    Es una comprobación estática del anillo firmado dentro del paquete (la firma ya está probada en las pruebas de verificación)."""
+    import io
+    import zipfile
+    r: list[tuple[bool, str]] = []
+
+    def chk(ok, texto):
+        r.append((bool(ok), texto))
+
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+        nombres = {n[len("KortexMCP/"):] for n in z.namelist() if n.startswith("KortexMCP/")}
+        try:
+            d = json.loads(z.read(A.DISTRIBUCION_ZIP).decode("utf-8"))
+            dist = D.validar(d)
+        except (KeyError, ValueError, D.Invalida) as e:
+            chk(False, f"distribucion.json del paquete no válida: {e}")
+            return r
+    chk(dist.entorno == "prod", "el paquete es del entorno prod")
+    vig = dist.vigentes()
+    chk(len(vig) == 1, f"el cliente confía en UNA sola clave ({len(vig)} vigentes: {', '.join(c.kid for c in vig)})")
+    chk(bool(vig) and "prod" in vig[0].kid.lower() and (kid is None or vig[0].kid == kid), "esa clave es la de PROD" + (f" ({kid})" if kid else ""))
+    chk(not any(c.estado == "activa" and "dev" in c.kid.lower() for c in dist.claves), "ninguna clave de DEV activa")
+    for nombre, pem in (ajenas or {}).items():
+        s = _spki(pem.decode() if isinstance(pem, bytes) else pem)
+        chk(s is not None, f"clave ajena «{nombre}»: PEM legible")
+        chk(s is not None and s not in {c.spki_sha256 for c in vig}, f"la clave «{nombre}» NO está entre las que acepta el cliente")
+    chk(not [n for n in nombres if n.rsplit("/", 1)[-1] in RESTOS_DE_LA_POC], "el paquete no lleva el ancla de confianza de la 20261209")
+    if completo:
+        faltan = [x for x in ARCHIVOS_INSTALACION if x not in nombres]
+        chk(not faltan, "el ZIP es una instalación completa (instalar.ps1, instrucciones, lanzador, dependencias con huellas)" + (f"; faltan: {', '.join(faltan)}" if faltan else ""))
+    return r
+
+
 def _imprimir(res: list[tuple[bool, str]]) -> int:
     sys.stdout.reconfigure(errors="replace")
     for ok, t in res:
@@ -255,11 +300,21 @@ def main(argv=None) -> int:
     s.add_argument("--fase", choices=ESTADOS_FASE, default="puente")
     s.add_argument("--ejemplo", action="store_true")
     s.add_argument("--previa", action="store_true", help="antes del apply: admite marcadores solo en lo que no existe hasta entonces")
+    sp = sub.add_parser("solo-prod", help="el ZIP de reinstalación solo confía en la clave de PROD")
+    sp.add_argument("--zip", type=Path, required=True)
+    sp.add_argument("--ajena", action="append", default=[], metavar="NOMBRE=FICHERO.pem", help="clave pública que NO debe valer (PoC, DEV)")
+    sp.add_argument("--kid", default=None)
     v = sub.add_parser("en-vivo")
     v.add_argument("--prod", type=Path, required=True)
     v.add_argument("--instalada", required=True)
     a = ap.parse_args(argv)
     try:
+        if a.cmd == "solo-prod":
+            aj = {}
+            for x in a.ajena:
+                n, _, f = x.partition("=")
+                aj[n] = Path(f).read_bytes()
+            return _imprimir(solo_prod(a.zip.read_bytes(), aj, a.kid))
         prod = json.loads(a.prod.read_text(encoding="utf-8"))
         if a.cmd == "separacion":
             dev = json.loads(a.dev.read_text(encoding="utf-8")) if a.dev else None

@@ -283,3 +283,54 @@ def test_previa_no_perdona_otros_marcadores_ni_la_reutilizacion_de_dev(prod, dev
     p = _previa(prod)
     p["distribucion"]["anillo"]["revocadas"] = []
     assert any("revocados" in t or "revocadas" in t for t in _fallos(V.separacion(p, dev, previa=True)))
+
+
+# ---------------------------------------------------------------------- reinstalación con la clave de PROD (D-039)
+def _zip_instalacion(dist_json, extra=(), sin=()):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        for n in V.ARCHIVOS_INSTALACION:
+            if n not in sin:
+                z.writestr("KortexMCP/" + n, "x")
+        z.writestr("KortexMCP/mcp/kortex_mcp/distribucion.json", json.dumps(dist_json))
+        for n in extra:
+            z.writestr("KortexMCP/" + n, "x")
+    return b.getvalue()
+
+
+def test_solo_prod_acepta_un_paquete_con_solo_la_clave_de_prod(k, prod):
+    ajenas = {"PoC": pem(k["poc"]).encode(), "DEV": pem(k["dev"]).encode()}
+    res = V.solo_prod(_zip_instalacion(prod["distribucion"]), ajenas, "kortex-prod-mcp-1")
+    assert _fallos(res) == [] and len(res) >= 8
+
+
+def test_solo_prod_rechaza_la_clave_de_la_poc_activa(k, prod):
+    d = json.loads(json.dumps(prod["distribucion"]))
+    d["anillo"]["claves"].append({"kid": "kortex-poc-mcp-2026-11", "estado": "activa", "pem": pem(k["poc"])})
+    f = _fallos(V.solo_prod(_zip_instalacion(d), {"PoC": pem(k["poc"]).encode()}))
+    assert any("UNA sola clave" in t for t in f) and any("«PoC» NO está" in t for t in f)
+
+
+def test_solo_prod_rechaza_dev_restos_de_la_poc_y_paquetes_incompletos(k, prod):
+    d = json.loads(json.dumps(prod["distribucion"]))
+    d["anillo"]["claves"].append({"kid": "kortex-dev-mcp-1", "estado": "activa", "pem": pem(k["dev"])})
+    d["anillo"]["revocadas"] = []
+    assert any("DEV activa" in t for t in _fallos(V.solo_prod(_zip_instalacion(d))))
+    assert any("ancla de confianza" in t for t in _fallos(V.solo_prod(_zip_instalacion(prod["distribucion"], extra=("mcp/kortex_mcp/clave_publica_mcp.pem",)))))
+    f = _fallos(V.solo_prod(_zip_instalacion(prod["distribucion"], sin=("instalar.ps1",))))
+    assert any("instalación completa" in t and "instalar.ps1" in t for t in f)
+    assert _fallos(V.solo_prod(_zip_instalacion(prod["distribucion"], sin=("instalar.ps1",)), completo=False)) == []
+
+
+def test_solo_prod_rechaza_un_paquete_de_otro_entorno(k, dev):
+    assert any("entorno prod" in t for t in _fallos(V.solo_prod(_zip_instalacion(dev["distribucion"]))))
+
+
+def test_el_cliente_que_instala_ese_paquete_no_acepta_una_firma_ajena(k, prod):
+    """Comportamiento, no solo anillo: lo firmado con la clave de la PoC o la de DEV lo rechaza el verificador del cliente."""
+    dist = D.validar(prod["distribucion"])
+    datos = b'{"esquema":"kortex-mcp-manifest/2"}'
+    for ajena in (k["poc"], k["dev"]):
+        with pytest.raises(A.Rechazo, match="no es válida para ninguna clave vigente"):
+            A.firmante(datos, firmar(ajena, datos), dist)
+    assert A.firmante(datos, firmar(k["prod"], datos), dist) == "kortex-prod-mcp-1"

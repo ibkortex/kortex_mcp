@@ -28,20 +28,19 @@ pública (la del `data.aws_kms_public_key`). Nada de esto se aplica desde aquí.
 |---|---|---|
 | 1 | S10 / S00 | Aplica el módulo `mcp-canal` en PROD (D5). Se obtiene la clave pública PEM con `aws kms get-public-key` |
 | 2 | S07 | Rellena `continuidad/canales/prod.local.json` desde `prod.ejemplo.json`: anillo con `kortex-prod-mcp-1` (activa, PEM de PROD) y la clave de DEV revocada por `kid` y huella SPKI |
-| 3 | S07 | `python continuidad/tools/verificar_canal.py separacion --prod continuidad/canales/prod.local.json --dev continuidad/canales/dev.local.json --fase puente` → todo «✓» |
-| 4 | S07 | `python continuidad/tools/construir_puente.py --canal prod --kid <kid que firmará>` (reproducible; sin firmar) |
+| 3 | S07 | `python continuidad/tools/verificar_canal.py separacion --prod continuidad/canales/prod.local.json --dev continuidad/canales/dev.local.json --fase oficial` (antes del apply, con `--previa`) → todo «✓» |
+| 4 | S07 | `python continuidad/tools/construir_puente.py --canal prod --kid kortex-prod-mcp-1` (reproducible; sin firmar). Luego `verificar_canal.py solo-prod --zip …` (ver `REINSTALACION_PROD.md`) |
 | 5 | S07 | `python continuidad/tools/firmar_puente.py --canal prod` imprime las órdenes; con `--ejecutar` firma con la clave KMS cuyo SPKI coincide con el `kid` del anillo (nunca con la de otro canal) y comprueba la firma antes de dejarla |
 | 6 | **S00** (decisión D5) | Sube ZIP, `manifest.json` y `manifest.json.sig` al canal de PROD y registra el despliegue en `DESPLIEGUES.json` |
 | 7 | S07 | `python continuidad/tools/verificar_canal.py en-vivo --prod continuidad/canales/prod.local.json --instalada <versión instalada>` |
-| 8 | S07 + persona de prueba | Actualización real en una instalación aislada (ver abajo) |
-| 9 | S00 | Comunica a los equipos; sin comunicación no hay adopción forzada (el MCP avisa, no instala solo) |
+| 8 | S07 + persona de prueba | Reinstalación y actualización real en una instalación aislada (ver abajo) |
+| 9 | S00 | Comunica a los equipos la **reinstalación** (`REINSTALACION_PROD.md`); el MCP antiguo no recibe nada de PROD |
 
-### Fases del anillo
-- **Puente** (primer salto): las instalaciones de hoy solo confían en la clave que ya llevan y en su canal. El paquete se firma con esa
-  clave, lleva la de PROD como `activa` y el canal de PROD, y se publica **en el canal actual**. Se verifica con `--fase puente` y
-  `verificar_firma.py --pem-instalada` (la firma también debe valer para las instalaciones existentes).
-- **Oficial**: cuando la adopción sea suficiente, una versión firmada con la clave de PROD pasa la anterior a `revocadas`. Se verifica
-  con `--fase oficial` (la de PROD es la única activa). Después se deshabilita la clave antigua en KMS (CloudTrail sin `Sign`).
+### Anillo y reinstalación (D-039)
+**Nada se firma con la clave de la PoC.** Las instalaciones de hoy solo confían en la clave de la PoC y en su canal, así que no pueden recibir
+el paquete de PROD por actualización: **se reinstalan** con el ZIP de PROD (procedimiento y comprobación en `docs/REINSTALACION_PROD.md`). Por eso
+el anillo de PROD lleva desde el principio **solo** la clave de PROD (`--fase oficial`); la clave de DEV figura como revocada. El soporte de
+`--fase puente` sigue en el verificador por si alguna vez hiciera falta un primer salto, pero no se usa.
 
 ## Qué comprueba cada verificación
 **`separacion`** (sin red, sobre la configuración): entorno `prod`; ningún `kid` ni huella SPKI de DEV en el anillo de PROD y la clave de
