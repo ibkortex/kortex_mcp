@@ -899,18 +899,26 @@
       },
       {
        "nombre": "see",
-       "descripcion": "Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA: el plan de propagación exacto sobre la KB de un ámbito, sin ejecutar nada y sin tocar el conocimiento activo. «reanalisis» lanza el reanálisis selectivo de lo afectado: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es aparte y no se hace por MCP.",
+       "descripcion": "Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA y determinista (cero llamadas a modelos): qué documentos, segmentos y entidades se ven afectados al pasar de unas versiones de ontología, semántica o gobierno a otras, con su certeza, lo incierto (que exige decisión de una persona), los conceptos nuevos y el reproceso necesario. «Sin impacto» solo aparece cuando se puede demostrar; el coste sale «No evaluado» si no está medido. No toca la KB. «reanalisis» lanza el reanálisis selectivo: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es aparte y no se hace por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».",
        "parametros": [
         {
          "nombre": "accion",
          "obligatorio": true
         },
         {
-         "nombre": "propuesta",
+         "nombre": "ambito",
          "obligatorio": false
         },
         {
-         "nombre": "ambito",
+         "nombre": "ref",
+         "obligatorio": false
+        },
+        {
+         "nombre": "cand",
+         "obligatorio": false
+        },
+        {
+         "nombre": "propuesta",
          "obligatorio": false
         },
         {
@@ -924,6 +932,7 @@
        ],
        "acciones": [
         "impacto",
+        "impacto_propuesta",
         "reanalisis"
        ],
        "solo_lectura": false,
@@ -2070,18 +2079,26 @@
       },
       {
        "nombre": "see",
-       "descripcion": "Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA: el plan de propagación exacto sobre la KB de un ámbito, sin ejecutar nada y sin tocar el conocimiento activo. «reanalisis» lanza el reanálisis selectivo de lo afectado: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es aparte y no se hace por MCP.",
+       "descripcion": "Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA y determinista (cero llamadas a modelos): qué documentos, segmentos y entidades se ven afectados al pasar de unas versiones de ontología, semántica o gobierno a otras, con su certeza, lo incierto (que exige decisión de una persona), los conceptos nuevos y el reproceso necesario. «Sin impacto» solo aparece cuando se puede demostrar; el coste sale «No evaluado» si no está medido. No toca la KB. «reanalisis» lanza el reanálisis selectivo: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es aparte y no se hace por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».",
        "parametros": [
         {
          "nombre": "accion",
          "obligatorio": true
         },
         {
-         "nombre": "propuesta",
+         "nombre": "ambito",
          "obligatorio": false
         },
         {
-         "nombre": "ambito",
+         "nombre": "ref",
+         "obligatorio": false
+        },
+        {
+         "nombre": "cand",
+         "obligatorio": false
+        },
+        {
+         "nombre": "propuesta",
          "obligatorio": false
         },
         {
@@ -2095,6 +2112,7 @@
        ],
        "acciones": [
         "impacto",
+        "impacto_propuesta",
         "reanalisis"
        ],
        "solo_lectura": false,

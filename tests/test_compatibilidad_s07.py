@@ -133,7 +133,7 @@ def test_la_tabla_de_operaciones_es_la_verdad(monkeypatch, tmp_path):
     cli = Cliente(Sesion(cfg=config.cargar(), cognito=CognitoFalso(), almacen=almacen), transporte=httpx.MockTransport(responder),
                   dormir=lambda s: None)
     srv = server.crear_servidor(True, fabrica=lambda: cli)
-    base = {"ambito": "c1:eq1", "entidad": "EN-1", "afirmacion": "AF-1", "documento": "doc_abc123", "propuesta": "PRS-0123456789ab",
+    base = {"ambito": "c1:eq1", "cand": "semantica:1.2.0", "entidad": "EN-1", "afirmacion": "AF-1", "documento": "doc_abc123", "propuesta": "PRS-0123456789ab",
             "limite_usd": 1.0}
     for (herr, accion), (metodo, ruta) in kb.OPERACIONES.items():
         vistas.clear()
