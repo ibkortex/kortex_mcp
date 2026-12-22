@@ -35,6 +35,10 @@ def test_contenido_minimo_sin_admin():
                                                                                                     "contrastar_con_mi_contexto"]
     no_disp = {h["nombre"] for h in consulta["herramientas"] if not h["disponible_en_servicio_oficial"]}
     assert "valorar_respuesta" in no_disp and "consultar" not in no_disp and "evidencia_revision" not in no_disp
-    assert [x["perfil"] for x in d["no_ofrecido"]] == ["admin"]
+    assert [x["perfil"] for x in d["no_ofrecido"]] == ["admin", "ontology_manager_publicacion"]
+    om = {h["nombre"]: h for h in oficial["perfiles"][2]["herramientas"] if "acciones" in h}
+    assert set(om) == {"catalogos", "biblioteca", "propuestas", "laboratorio", "publicacion"}
+    assert om["publicacion"]["acciones"] == ["listar", "estado", "preparar"]
+    assert not {"publicar", "activar"} & {a for h in om.values() for a in h["acciones"]}
     texto = json.dumps(d, ensure_ascii=False)
     assert "kb-admin" not in texto and "cloudfront" not in texto.lower()

@@ -32,6 +32,7 @@ CAMPOS = {
     "actualizacion_url": "KORTEX_ACTUALIZACION_URL",
 }
 POR_DEFECTO = {"knowledge_prefix": "/knowledge/v1"}
+KB_PREFIJO = "/kb/v1"
 OBLIGATORIOS = ("api_url", "cognito_pool_id", "cognito_client_id", "cognito_region")
 ENTORNO_SIN_NOMBRE = "predeterminado"
 
@@ -108,6 +109,11 @@ class Config:
     def knowledge_url(self) -> str:
         p = self.knowledge_prefix.strip("/")
         return self.api_url.rstrip("/") + ("/" + p if p else "")
+
+    @property
+    def kb_url(self) -> str:
+        """${KORTEX_API_URL}/kb/v1: rutas del Ontology Manager del mismo contrato (knowledge-api/1), en el mismo host."""
+        return self.api_url.rstrip("/") + KB_PREFIJO
 
     def faltan(self) -> list:
         """Variables que faltan para el login y las herramientas de conocimiento."""

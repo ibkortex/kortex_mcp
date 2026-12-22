@@ -11,7 +11,9 @@ Clientes:
   - la línea instalada «kortex» a partir de la versión puente (continuidad/mcp): las herramientas y prompts de siempre con sus nombres,
     más las oficiales. `disponible_en_servicio_oficial: false` = la herramienta existe por compatibilidad y responde
     NO_DISPONIBLE_EN_SERVICIO_OFICIAL con la alternativa (se comprueba llamándola con todos sus parámetros, sin red ni sesión).
-El perfil de administración de la PoC no se ofrece por MCP (la gestión va por la web oficial): figura en «no_ofrecido».
+El perfil de administración de la PoC no se ofrece por MCP (la gestión va por la web oficial): figura en «no_ofrecido», igual que
+publicar y activar versiones conceptuales (el Ontology Manager por MCP solo prepara la propuesta de publicación). Las herramientas
+agrupadas (parámetro `accion`) llevan su lista de acciones en «acciones».
 Sin red, sin sesión y sin fechas: mismo código = mismo fichero."""
 from __future__ import annotations
 
@@ -50,8 +52,15 @@ def _solo_lectura(t) -> bool | None:
     return bool(v) if v is not None else None
 
 
+def _acciones(t) -> list[str] | None:
+    esquema = getattr(t, "input_schema", None) or getattr(t, "inputSchema", None) or {}
+    return ((esquema.get("properties") or {}).get("accion") or {}).get("enum")
+
+
 def _herramienta(t, **extra) -> dict:
     d = {"nombre": t.name, "descripcion": _descripcion(t.description), "parametros": _parametros(t)}
+    if _acciones(t):
+        d["acciones"] = _acciones(t)
     lectura = _solo_lectura(t)
     if lectura is not None:
         d["solo_lectura"] = lectura
@@ -164,7 +173,11 @@ def _generar() -> dict:
                  "permisos en el cliente: la API decide con el token de la persona en cada petición."),
         "clientes": [_oficial(), _linea_instalada()],
         "no_ofrecido": [{"perfil": "admin",
-                         "motivo": "La administración de la base de conocimiento no se ofrece por MCP: se hace en la web oficial."}],
+                         "motivo": "La administración de la base de conocimiento no se ofrece por MCP: se hace en la web oficial."},
+                        {"perfil": "ontology_manager_publicacion",
+                         "acciones": ["aprobar o rechazar una versión candidata", "publicar", "activar", "revertir una activación",
+                                      "limpiar experimentos", "definir KPIs"],
+                         "motivo": "Exigen la web oficial y autorización humana; por MCP solo se prepara la propuesta de publicación."}],
     }
 
 

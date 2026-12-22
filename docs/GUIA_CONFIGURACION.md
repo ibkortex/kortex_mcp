@@ -19,8 +19,9 @@ Kortex para cada entorno:
   - la del **cliente MCP** que tienes instalado (`AAAAMMDD.HHMM-<commit>`);
   - la **release de la plataforma Kortex** con la que habla (la anuncia el servidor);
   - la del **contrato de la API** (`knowledge-api/1`), que es la que decide la compatibilidad.
-- **El MCP no escribe conocimiento.** Lo único que registra es tu respuesta a una duda del equipo de Kortex, en dos pasos (vista
-  previa y confirmación).
+- **El MCP no escribe conocimiento.** Registra tu respuesta a una duda del equipo de Kortex, en dos pasos (vista previa y
+  confirmación), y, si tienes el rol de mantenimiento conceptual, trabajo del Ontology Manager que nunca cambia el conocimiento en
+  servicio: propuestas, borradores, conjuntos y experimentos del laboratorio aislado (apartado 6.1).
 - **La administración de la base de conocimiento no se hace por MCP**, sino en la web oficial.
 
 ## 2. Sesión
@@ -89,12 +90,39 @@ código, así que es exactamente lo que ofrece cada versión. Resumen del MCP `k
 | Consultar la documentación que puedes leer | `consultar` (respuesta con citas literales; si la documentación no lo respalda, se abstiene), `equipos_y_carpetas`, `documentos`, `leer_documento`, `ver_evidencia`, `evidencia_revision`, `estructura` |
 | Dudas del equipo de Kortex a tu equipo | `dudas`, `responder_duda` (dos pasos: vista previa y `confirmar=<código>`) |
 | Estado | `estado_documentos`, `estado_cargas` |
+| Ontology Manager (apartado 6.1) | `catalogos`, `biblioteca`, `propuestas`, `laboratorio`, `publicacion` |
 | Prompts | `revisar_mi_ficha`, `contrastar_con_mi_contexto` |
 
 Algunas herramientas de versiones anteriores se conservan con su nombre para que nada se rompa, pero el servicio oficial no las
 ofrece por MCP (`valorar_respuesta`, `preguntar_chat_web`, `descargar_original`, `revisar_ficha`, `bloque_revision`,
 `guardar_revision`, `exportar_revision`): responden `NO_DISPONIBLE_EN_SERVICIO_OFICIAL` con la alternativa (por ejemplo, abrir el
 documento en la web o usar `dudas`). No es un error: no hay que reintentar.
+
+### 6.1 Ontology Manager
+
+Cinco herramientas agrupadas, cada una con un parámetro `accion`, para mantener y evaluar los activos conceptuales (ontología,
+semántica y políticas) sin descargar la documentación ni tocar la base de conocimiento en servicio. Aparecen con el login oficial,
+como las demás, y **el servidor decide qué puedes hacer**: el mantenimiento conceptual exige el rol correspondiente, y leer
+documentos exige permiso de lectura sobre su ámbito (el rol de mantenimiento no da lectura). Si no tienes permiso, la herramienta lo
+dice («Tu usuario no tiene permiso para esto»).
+
+| Herramienta | Acciones |
+|---|---|
+| `catalogos` | `activos` (versiones publicada, del paquete y activa), `versiones`, `ver` (una sección, paginada), `exportar` (a un fichero local), `importar` (un fichero completo como borrador), `diferencias` (de una propuesta de versión) |
+| `biblioteca` | `buscar` (con filtros y paginación), `documento`, `segmentos` (20 por página), `evidencia` |
+| `propuestas` | `listar` (pendientes por defecto), `ver`, `crear`, `importar` (hasta 50), `decidir` (aceptar, rechazar, aplazar o agrupar; dos pasos), `analizar` (análisis asistido con estimación previa y límite de coste; dos pasos), `analisis`, `cancelar_analisis` |
+| `laboratorio` | `conjuntos`, `conjunto`, `crear_conjunto`, `anadir_documentos`, `retirar_documentos`, `esperados`, `definir_esperados`, `proponer_esperados_ia` (dos pasos), `revisar_esperados` (dos pasos), `kpis`, `experimentos`, `crear_experimento` (devuelve la estimación), `ejecutar` (con la estimación aceptada; se repite para avanzar), `estado`, `resultados`, `comparar`, `cancelar` |
+| `publicacion` | `listar`, `estado`, `preparar` (propuesta de publicación con validación, diferencias y resultados del experimento, guardada en un fichero local) |
+
+- **Publicar y activar no se hacen por MCP**: aprobar una versión candidata, publicarla, activarla o revertir una activación exige
+  la web oficial y autorización humana. Tampoco se limpian experimentos ni se definen indicadores por MCP.
+- **Gasto**: el análisis asistido, los experimentos y los esperados por IA exigen `limite_usd` y enseñan antes la estimación del
+  servidor; no se lanza nada hasta que lo confirmas.
+- **Trabajos largos**: devuelven su identificador y estado; se consultan (`analisis`, `estado`) y se cancelan
+  (`cancelar_analisis`, `cancelar`).
+- **Respuestas acotadas**: listas paginadas y texto recortado; un catálogo completo se exporta a un fichero, nunca al chat.
+- **Ficheros locales**: las exportaciones y los paquetes de publicación van a `%USERPROFILE%\.kortex\ontologia\` (o a la
+  carpeta que indiques con `carpeta`); `importar` y `definir_esperados` aceptan la ruta de un `.json` de tu equipo (hasta 5 MB).
 
 ## 7. Paquete `kortex-mcp` (Cursor, VS Code y otros clientes)
 

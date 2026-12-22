@@ -9,6 +9,8 @@ Solo estas operaciones, todas bajo ${KORTEX_API_URL}/knowledge/v1, con `Authoriz
   POST /dudas/{duda}/respuesta          responder_duda (Idempotency-Key obligatoria)
   GET  /documentos[/{documento}]        estado_documentos
   GET  /cargas[/{carga}]                estado_cargas
+y, para las herramientas del Ontology Manager (ontologia.py), las rutas del Studio bajo ${KORTEX_API_URL}/kb/v1/ontologia (mismo
+contrato knowledge-api/1, mismo token y mismas reglas).
 Reglas del contrato que se aplican también aquí (defensa en profundidad; quien decide es el servidor):
 - la identidad sale SOLO del token: el cliente nunca envía campos de identidad, rol, ámbito o permiso (`IDENTIDAD`) y rechaza
   cualquier petición que los lleve antes de tocar la red;
@@ -69,6 +71,15 @@ def _sin_identidad(datos: dict | None, donde: str) -> None:
                                "la identidad sale solo del login.")
 
 
+def _detalle(d) -> str:
+    """El `detalle` de un error tipado (p. ej. la estimación cuando el límite de coste no basta), acotado."""
+    if not d:
+        return ""
+    import json
+    s = json.dumps(d, ensure_ascii=False, default=str)
+    return " · detalle: " + (s if len(s) <= 1500 else s[:1500] + "…")
+
+
 def _limpios(params: dict | None) -> dict:
     return {k: v for k, v in (params or {}).items() if v not in (None, "")}
 
@@ -84,7 +95,8 @@ class Cliente:
 
     # ------------------------------------------------------------------ HTTP
     def pedir(self, metodo: str, ruta: str, *, params: dict | None = None, cuerpo: dict | None = None,
-              idempotencia: str | None = None) -> dict:
+              idempotencia: str | None = None, base: str | None = None) -> dict:
+        """`base`: por defecto ${KORTEX_API_URL}/knowledge/v1; el Ontology Manager usa ${KORTEX_API_URL}/kb/v1 (mismo host)."""
         metodo = metodo.upper()
         params = _limpios(params)
         _sin_identidad(params, "la consulta")
@@ -95,7 +107,7 @@ class Cliente:
         repetible = metodo == "GET" or idempotencia is not None
         renovado = False
         ultimo: ErrorKortex | None = None
-        with httpx.Client(base_url=self.base, timeout=TIMEOUT, transport=self._transporte, follow_redirects=False) as http:
+        with httpx.Client(base_url=base or self.base, timeout=TIMEOUT, transport=self._transporte, follow_redirects=False) as http:
             for intento in range(REINTENTOS):
                 cab = {"Authorization": "Bearer " + self.sesion.token(),
                        "Accept": "application/json", "User-Agent": self.user_agent, "X-Trace-Id": trace}
@@ -163,9 +175,17 @@ class Cliente:
         base = textos.get(r.status_code, f"La API de conocimiento ha respondido {r.status_code}")
         detalle = f": {mensaje}" if mensaje else ""
         cod = f" [{codigo}]" if codigo else ""
-        return ErrorKortex(f"{base}{detalle}{cod}{sufijo}", r.status_code, codigo, trace)
+        extra = _detalle(j.get("detalle"))
+        return ErrorKortex(f"{base}{detalle}{cod}{extra}{sufijo}", r.status_code, codigo, trace)
 
     # ------------------------------------------------------------------ operaciones del contrato
+    def ontologia(self, metodo: str, ruta: str, *, params: dict | None = None, cuerpo: dict | None = None,
+                  idempotencia: str | None = None) -> dict:
+        """Rutas del Ontology Manager: `ruta` empieza por /ontologia (→ ${KORTEX_API_URL}/kb/v1/ontologia/…)."""
+        if not ruta.startswith("/ontologia/") or ".." in ruta or "//" in ruta:
+            raise PeticionInvalida("Ruta del Ontology Manager no válida.")
+        return self.pedir(metodo, ruta, params=params, cuerpo=cuerpo, idempotencia=idempotencia, base=self.sesion.cfg.kb_url)
+
     def perfil(self) -> dict:
         return self.pedir("GET", "/me")
 

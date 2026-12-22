@@ -20,6 +20,13 @@ pero no se ha distribuido a nadie.
 - Manual de instalación (`docs/MANUAL_INSTALACION.md`) y guía de configuración (`docs/GUIA_CONFIGURACION.md`) en español para el
   entorno oficial, con marcadores (`{{URL_CANAL}}`, `{{URL_WEB}}`, `{{URL_API}}`) en lugar de direcciones.
 - Este historial.
+- Ontology Manager por MCP (rama `feature/wu-mcp-om`): cinco herramientas agrupadas con login oficial, `catalogos`, `biblioteca`,
+  `propuestas`, `laboratorio` y `publicacion`, sobre las rutas `/kb/v1/ontologia/*` y `/knowledge/v1/documentos/*` del contrato
+  `knowledge-api/1` con el token de la persona (sin lógica de permisos en el cliente). Trabajos largos asíncronos con consulta y
+  cancelación; estimación previa y `limite_usd` obligatorios; decisiones en dos pasos; respuestas paginadas y recortadas;
+  exportación e importación con ficheros locales. Publicar y activar no se exponen (`publicacion` solo prepara la propuesta).
+  `docs/herramientas.json` incluye las acciones de cada herramienta agrupada y lo no ofrecido. Los errores tipados del servidor
+  incluyen su `detalle` acotado (p. ej. la estimación cuando el límite no basta).
 
 ### 0.2.0 — 2026-12-21 (`a373f2e`, integrado en `develop` por el PR #1)
 
@@ -76,6 +83,9 @@ Evoluciona la línea instalada hacia el servicio oficial sin reinstalar (commits
 - En esta rama: construcción y firma por canal (`continuidad/tools/construir_puente.py --canal`, `firmar_puente.py`), instalación
   de prueba aislada (`continuidad/pruebas/instalacion_aislada.py`), y `instalar.ps1` / `mcp/arrancar.ps1` reconocen el login
   oficial (antes solo el de versiones anteriores, lo que impedía activar una instalación nueva).
+- Ontology Manager (rama `feature/wu-mcp-om`): las mismas cinco herramientas agrupadas que el paquete `kortex-mcp`, con el mismo
+  módulo (`oficial/ontologia.py`, idéntico al del paquete; una prueba lo comprueba) sobre la base `kb_prefijo` de la configuración
+  firmada. No cambia el mecanismo de actualización ni el canal.
 
 ### 20261209.1344-8448f37b92af — última versión distribuida
 

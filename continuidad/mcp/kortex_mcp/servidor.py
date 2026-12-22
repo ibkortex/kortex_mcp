@@ -4,7 +4,8 @@ Se conservan los NOMBRES y PARÁMETROS de las 14 herramientas y los 2 prompts de
 el resto de equipos), con adaptadores sobre knowledge-api/1; donde el servicio oficial no tiene equivalente, la herramienta sigue
 existiendo y responde un texto claro y estable que empieza por «NO_DISPONIBLE_EN_SERVICIO_OFICIAL» (no es un error: no hay que
 reintentar). Se añaden las herramientas oficiales con sus nombres (ver_evidencia, estructura, dudas, responder_duda,
-estado_documentos, estado_cargas).
+estado_documentos, estado_cargas) y las cinco agrupadas del Ontology Manager (catalogos, biblioteca, propuestas, laboratorio,
+publicacion; oficial/ontologia.py), que publicar y activar no exponen: eso exige la web oficial y autorización humana.
 
 Permisos: los decide el servidor en cada petición desde el token del login oficial. Ninguna herramienta acepta ni envía identidad,
 rol o permisos propios; el «ámbito» (contrato:equipo) es solo un filtro que el servidor vuelve a autorizar.
@@ -27,7 +28,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from . import distribucion
-from .oficial import formato, versiones
+from .oficial import formato, ontologia, versiones
 from .oficial.sesion import Almacen, ErrorKortex, SesionCaducada, mensaje_sin_sesion, sesiones_poc, usuario_visible, vigente
 
 LECTURA = ToolAnnotations(read_only_hint=True, open_world_hint=True)
@@ -48,7 +49,8 @@ INSTRUCCIONES = (
     "decisión de la persona: enséñale la previsualización y espera su confirmación explícita antes de llamar con confirmar=<código>. "
     f"Si una herramienta responde {NO_DISPONIBLE}, explícaselo a la persona en una línea con la alternativa que trae; no reintentes. "
     "Si no hay sesión, la persona hace el login en SU terminal con la orden que da la herramienta: nunca pidas contraseñas ni códigos "
-    "en el chat. «quien_soy» enseña por separado la versión del cliente MCP, la release de la plataforma Kortex y el contrato API.")
+    "en el chat. «quien_soy» enseña por separado la versión del cliente MCP, la release de la plataforma Kortex y el contrato API."
+    + ontologia.INSTRUCCIONES)
 
 
 def _seguro(f):
@@ -368,6 +370,9 @@ def crear(perfil: str = "consulta", fabrica=None) -> MCPServer:
         """Estado de tus cargas de documentos (o de una), con ficheros confirmados y documentos por estado. Solo lectura."""
         return formato.cargas(c.cliente.cargas(carga, ambito, estado, limite, cursor))
 
+    # ================================================================== Ontology Manager (oficial/ontologia.py, idéntico al del cliente oficial)
+    from .config import carpeta
+    ontologia.registrar(srv, herramienta, lambda: c.cliente, lambda: carpeta() / "ontologia", ErrorKortex)
     return srv
 
 
