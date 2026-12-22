@@ -15,7 +15,8 @@ puede cambiar por variables de entorno.
     "canal": {"manifiesto": "https://<host>/<ruta>/manifest.json",  la firma, en la misma URL + ".sig"
               "paquetes": "https://<host>/<prefijo>/"},             el ZIP del manifiesto: MISMO host y bajo ese prefijo
     "anillo": {"claves": [{"kid": "<id>", "estado": "activa", "pem": "-----BEGIN PUBLIC KEY-----…"}, …],
-               "revocadas": [{"kid": "<id>", "spki_sha256": "<64 hex>", "motivo": "…"}]}
+               "revocadas": [{"kid": "<id>", "spki_sha256": "<64 hex>", "motivo": "…"}]},
+    "funciones": ["MCP_CONOCIMIENTO", …]                         opcional: interruptores KORTEX_FEATURE_<NOMBRE> encendidos (C8)
   }
 
 Fallo cerrado: si falta o no es válido, el MCP no ofrece actualizaciones (no hay alternativa sin firma) y las herramientas dicen que
@@ -40,6 +41,7 @@ REGION = re.compile(r"^[a-z]{2}-[a-z]+-\d$")
 CLIENTE = re.compile(r"^[A-Za-z0-9]{8,128}$")
 PREFIJO = re.compile(r"^/[A-Za-z0-9._/-]*[A-Za-z0-9]$")
 HUELLA = re.compile(r"^[0-9a-f]{64}$")
+FUNCION = re.compile(r"^[A-Z][A-Z0-9_]{2,40}$")
 ESTADOS = ("activa", "prevista")
 
 
@@ -72,6 +74,7 @@ class Distribucion:
     claves: tuple[Clave, ...]
     revocadas_kid: frozenset[str]
     revocadas_spki: frozenset[str]
+    funciones: frozenset[str] = frozenset()      # interruptores KORTEX_FEATURE_<NOMBRE> activados por la configuración firmada (C8)
 
     @property
     def knowledge_url(self) -> str:
@@ -187,8 +190,11 @@ def validar(d: dict) -> Distribucion:
             if not HUELLA.fullmatch(str(r["spki_sha256"])):
                 raise Invalida("anillo.revocadas: huella no válida")
             rev_spki.add(str(r["spki_sha256"]))
+    funciones = d.get("funciones") if d.get("funciones") is not None else []
+    if not isinstance(funciones, list) or not all(isinstance(x, str) and FUNCION.fullmatch(x) for x in funciones):
+        raise Invalida("funciones: lista de nombres de interruptor en mayúsculas (p. ej. MCP_CONOCIMIENTO)")
     dist = Distribucion(entorno, api, prefijos[0], prefijos[1], CONTRATO, web, region, pool, cliente, manifiesto, manifiesto + ".sig",
-                        paquetes, claves, frozenset(rev_kid), frozenset(rev_spki))
+                        paquetes, claves, frozenset(rev_kid), frozenset(rev_spki), frozenset(funciones))
     if not dist.vigentes():
         raise Invalida("anillo: ninguna clave activa y no revocada (sin ella no se aceptaría ninguna actualización)")
     return dist

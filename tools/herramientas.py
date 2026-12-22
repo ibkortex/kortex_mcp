@@ -68,6 +68,37 @@ def _herramienta(t, **extra) -> dict:
     return d
 
 
+def _con_interruptores(f):
+    """Ejecuta `f` con TODOS los interruptores KORTEX_FEATURE_MCP_* encendidos (para listar lo que hay detrás de ellos) y los restaura."""
+    sys.path.insert(0, str(RAIZ))
+    from mcps.kortex_mcp.conocimiento import kb
+    claves = ["KORTEX_FEATURE_" + n for n in kb.INTERRUPTORES]
+    antes = {k: os.environ.get(k) for k in claves}
+    os.environ.update({k: "1" for k in claves})
+    try:
+        return f()
+    finally:
+        for k, v in antes.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def _ampliadas(todas_base: set, listar) -> list[dict]:
+    """Herramientas que solo existen con su interruptor KORTEX_FEATURE_MCP_<X> (apagados por defecto), con el interruptor de cada
+    una y, si una acción suelta tiene el suyo propio, cuál."""
+    from mcps.kortex_mcp.conocimiento import kb
+    out = []
+    for t in _con_interruptores(listar):
+        if t.name in todas_base or t.name not in kb.HERRAMIENTAS:
+            continue
+        sueltas = {a: n for (h, a), n in kb.ACCION_CON_INTERRUPTOR.items() if h == t.name}
+        out.append(_herramienta(t, interruptor="KORTEX_FEATURE_" + kb.GRUPO[t.name],
+                                **({"acciones_con_interruptor_propio": {a: "KORTEX_FEATURE_" + n for a, n in sueltas.items()}} if sueltas else {})))
+    return out
+
+
 def _oficial() -> dict:
     sys.path.insert(0, str(RAIZ))
     from mcps.kortex_mcp import server
@@ -91,8 +122,17 @@ def _oficial() -> dict:
             {"id": "login_oficial", "nombre": "Conocimiento (knowledge-api/1)",
              "requiere": "Login oficial: kortex-mcp login (usuario, contraseña y código TOTP). Los permisos los decide el servidor con tu sesión",
              "herramientas": [_herramienta(todas[n]) for n in login]},
+            _perfil_ampliado(_ampliadas(set(todas), lambda: asyncio.run(server.crear_servidor(True).list_tools()))),
         ],
     }
+
+
+def _perfil_ampliado(herramientas: list[dict]) -> dict:
+    return {"id": "conocimiento_ampliado", "nombre": "Conocimiento, KQE, calidad e impacto (apagado por defecto)",
+            "requiere": ("Login oficial y el interruptor KORTEX_FEATURE_MCP_<X> de cada herramienta (variable de entorno o «funciones» "
+                         "de la configuración). Solo lectura salvo see.reanalisis (dos pasos y límite de coste). Lo que depende de "
+                         "SEE, CEE o las decisiones de KQE responde «no disponible» hasta que el servidor lo ofrezca"),
+            "herramientas": herramientas}
 
 
 class _SinServicio:
@@ -129,6 +169,7 @@ def _linea_instalada() -> dict:
             texto = str(e)
         disponible = not texto.startswith(servidor.NO_DISPONIBLE)
         (lista if t.name in _NOMBRES_20261209 else oficiales).append(_herramienta(t, disponible_en_servicio_oficial=disponible))
+    ampliadas = _ampliadas({t.name for t in herramientas}, lambda: asyncio.run(servidor.crear("consulta", fabrica=_SinServicio).list_tools()))
     return {
         "id": "kortex-linea-instalada",
         "nombre": "MCP «kortex» instalado por los equipos (desde la versión puente)",
@@ -142,6 +183,7 @@ def _linea_instalada() -> dict:
                          for p in prompts]},
             {"id": "oficiales", "nombre": "Herramientas del servicio oficial",
              "requiere": "Login oficial (el mismo)", "herramientas": oficiales},
+            _perfil_ampliado(ampliadas),
         ],
     }
 
@@ -171,6 +213,13 @@ def _generar() -> dict:
         "esquema": ESQUEMA,
         "nota": ("Generado desde el código con tools/herramientas.py; no se edita a mano. En el servicio oficial no hay perfiles de "
                  "permisos en el cliente: la API decide con el token de la persona en cada petición."),
+        "interruptores": {
+            "nota": ("Cada capacidad nueva entra apagada (C8). Variable de entorno KORTEX_FEATURE_<NOMBRE>=1, o el nombre en la lista "
+                     "«funciones» de config.json (cliente oficial) o de la configuración firmada de distribución (línea instalada)."),
+            "herramientas": ["KORTEX_FEATURE_" + n for n in _interruptores()],
+            "validacion_conceptual": ("KORTEX_EXPERIMENTACION_CONCEPTUAL=0 rechaza laboratorio, el análisis conceptual y la publicación "
+                                      "con experimento; en el entorno prod sin la variable también se rechaza"),
+            "observabilidad": "KORTEX_FEATURE_MCP_OBSERVABILIDAD escribe un registro C6 local por llamada, sin contenido"},
         "clientes": [_oficial(), _linea_instalada()],
         "no_ofrecido": [{"perfil": "admin",
                          "motivo": "La administración de la base de conocimiento no se ofrece por MCP: se hace en la web oficial."},
@@ -179,6 +228,12 @@ def _generar() -> dict:
                                       "definir KPIs"],
                          "motivo": "Exigen la web oficial y autorización humana; por MCP solo se prepara la propuesta de publicación."}],
     }
+
+
+def _interruptores() -> list[str]:
+    sys.path.insert(0, str(RAIZ))
+    from mcps.kortex_mcp.conocimiento import kb
+    return list(kb.INTERRUPTORES)
 
 
 def texto(d: dict) -> str:

@@ -28,7 +28,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from . import distribucion
-from .oficial import formato, ontologia, versiones
+from .oficial import c6, formato, kb, ontologia, versiones
 from .oficial.sesion import Almacen, ErrorKortex, SesionCaducada, mensaje_sin_sesion, sesiones_poc, usuario_visible, vigente
 
 LECTURA = ToolAnnotations(read_only_hint=True, open_world_hint=True)
@@ -70,6 +70,29 @@ def _seguro(f):
             traceback.print_exc(file=sys.stderr)
             raise ToolError(f"Error inesperado en {f.__name__} ({type(e).__name__}). Revisa el registro del servidor MCP.") from None
     return envuelta
+
+
+def _funciones() -> frozenset:
+    try:
+        return distribucion.cargar().funciones
+    except distribucion.Invalida:
+        return frozenset()
+
+
+def _activa(nombre: str) -> bool:
+    """Interruptor KORTEX_FEATURE_<nombre>: variable de entorno o `funciones` de la configuración firmada. Apagado por defecto."""
+    return kb.interruptor_activo(nombre, _funciones())
+
+
+def _entorno() -> str:
+    try:
+        return distribucion.cargar().entorno
+    except distribucion.Invalida:
+        return ""
+
+
+def instrucciones() -> str:
+    return INSTRUCCIONES + (kb.INSTRUCCIONES if any(_activa(n) for n in kb.INTERRUPTORES[:5]) else "")
 
 
 def clave_idempotencia(sub: str, duda: str, cuerpo: dict) -> str:
@@ -126,15 +149,20 @@ def crear(perfil: str = "consulta", fabrica=None) -> MCPServer:
     if perfil not in ("consulta", "admin"):
         raise ValueError("Perfil desconocido: usa consulta o admin")
     c = Contexto(fabrica)
-    srv = MCPServer(name="kortex", instructions=INSTRUCCIONES)
+    srv = MCPServer(name="kortex", instructions=instrucciones())
+    from .config import carpeta
+    escritor = c6.Escritor(lambda: carpeta())
     if fabrica is None:                                              # busca versiones nuevas (solo en una instalación del ZIP)
         from . import actualizacion
         actualizacion.vigilar()
 
     def herramienta(anot=LECTURA, nombre=None):
         def deco(f):
+            g = c6.medir(f, escritor=escritor, trace=lambda: getattr(c._c, "ultimo_trace", None), componente="kortex-mcp-instalado",
+                         version=lambda: __import__("importlib").import_module(f"{__package__}.actualizacion").local(),
+                         entorno=_entorno, activo=lambda: _activa("MCP_OBSERVABILIDAD"))     # OBS-C6: apagado = nada
             return srv.tool(name=nombre or f.__name__, description=(f.__doc__ or "").strip(), annotations=anot,
-                            structured_output=False)(_seguro(f))
+                            structured_output=False)(_seguro(g))
         return deco
 
     # ================================================================== las 14 herramientas del perfil consulta (mismos nombres)
@@ -371,8 +399,9 @@ def crear(perfil: str = "consulta", fabrica=None) -> MCPServer:
         return formato.cargas(c.cliente.cargas(carga, ambito, estado, limite, cursor))
 
     # ================================================================== Ontology Manager (oficial/ontologia.py, idéntico al del cliente oficial)
-    from .config import carpeta
-    ontologia.registrar(srv, herramienta, lambda: c.cliente, lambda: carpeta() / "ontologia", ErrorKortex)
+    ontologia.registrar(srv, herramienta, lambda: c.cliente, lambda: carpeta() / "ontologia", ErrorKortex,
+                        experimentacion=lambda: ontologia.experimentacion_permitida(_entorno()))
+    kb.registrar(srv, herramienta, lambda: c.cliente, lambda: carpeta() / "ontologia", ErrorKortex, _activa)
     return srv
 
 

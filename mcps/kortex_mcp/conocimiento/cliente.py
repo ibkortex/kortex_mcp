@@ -49,6 +49,7 @@ PATRONES = {
 ESTADOS_DOCUMENTO = ("EN_COLA", "EN_PROCESO", "PROCESADO", "FALLIDO", "FALLIDO_DEFINITIVO", "RETIRADO", "DUPLICADO", "CONTENEDOR")
 ESTADOS_CARGA = ("ABIERTA", "CERRADA", "EN_PROCESO", "COMPLETADA", "COMPLETADA_CON_ERRORES", "CANCELADA", "CADUCADA")
 MODOS = ("adaptativo", "control")
+RUTA_KB = re.compile(r"^/(kb|knowledge)/v1/[A-Za-z0-9_./{}-]{1,200}$")
 
 
 class PeticionInvalida(ErrorKortex):
@@ -92,6 +93,7 @@ class Cliente:
         self._transporte = transporte
         self.dormir = dormir
         self.user_agent = user_agent or f"{release.COMPONENTE}/{release.version_cliente()}"
+        self.ultimo_trace: str | None = None                       # X-Trace-Id de la última petición (lo usa c6.py; nunca contenido)
 
     # ------------------------------------------------------------------ HTTP
     def pedir(self, metodo: str, ruta: str, *, params: dict | None = None, cuerpo: dict | None = None,
@@ -104,6 +106,7 @@ class Cliente:
         if idempotencia is not None:
             validar("idempotencia", idempotencia)
         trace = str(uuid.uuid4())
+        self.ultimo_trace = trace
         repetible = metodo == "GET" or idempotencia is not None
         renovado = False
         ultimo: ErrorKortex | None = None
@@ -185,6 +188,14 @@ class Cliente:
         if not ruta.startswith("/ontologia/") or ".." in ruta or "//" in ruta:
             raise PeticionInvalida("Ruta del Ontology Manager no válida.")
         return self.pedir(metodo, ruta, params=params, cuerpo=cuerpo, idempotencia=idempotencia, base=self.sesion.cfg.kb_url)
+
+    def kb(self, metodo: str, ruta: str, *, params: dict | None = None, cuerpo: dict | None = None,
+           idempotencia: str | None = None) -> dict:
+        """Rutas de lectura de la KB y de KQE (kb.py): `ruta` es absoluta, bajo /kb/v1 o /knowledge/v1, en el mismo host que el resto."""
+        if not RUTA_KB.fullmatch(ruta or "") or ".." in ruta or "//" in ruta:
+            raise PeticionInvalida("Ruta de la KB no válida.")
+        return self.pedir(metodo, ruta, params=params, cuerpo=cuerpo, idempotencia=idempotencia,
+                          base=self.sesion.cfg.api_url.rstrip("/"))
 
     def perfil(self) -> dict:
         return self.pedir("GET", "/me")

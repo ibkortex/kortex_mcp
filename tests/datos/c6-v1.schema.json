@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kortex.local/contracts/observabilidad/c6-v1.schema.json",
+  "title": "C6 · Registro de observabilidad por etapa (kortex-obs/1)",
+  "description": "Un registro por etapa y por unidad de trabajo (documento, carga, consulta, tarea de agente). SOLO ids, códigos, recuentos, duraciones y costes: nunca preguntas, respuestas, literales, nombres de documento, tokens de acceso ni correos. Los campos nuevos serán opcionales y aditivos dentro de la versión 1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formato", "trace_id", "ts", "periodo", "etapa", "resultado", "tipo_evaluacion", "causa"],
+  "properties": {
+    "formato": {"const": "kortex-obs/1"},
+    "registro_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{8,64}$", "description": "Idempotencia: el mismo registro_id no se cuenta dos veces. Si falta, la librería genera uno (sin deduplicación)."},
+    "trace_id": {"type": "string", "pattern": "^[A-Za-z0-9-]{8,64}$", "description": "El de traza.trace_id (X-Trace-Id o generado); viaja de la subida a la publicación y de la consulta a la respuesta."},
+    "ts": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$", "description": "Fin de la etapa, UTC."},
+    "periodo": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Día UTC de ts. Las vistas de 24 h usan la hora de ts."},
+    "entorno": {"type": ["string", "null"], "pattern": "^[a-z][a-z0-9-]{1,19}$"},
+    "release": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9._+@-]{1,40}$"},
+    "contrato": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9._-]{1,64}$"},
+    "equipo": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9._-]{1,64}$"},
+    "doc_id": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9._:#/@+-]{1,128}$"},
+    "carga_id": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9._:#/@+-]{1,128}$"},
+    "etapa": {"enum": ["INGESTA", "LECTURA", "EXTRACCION", "ONTOLOGIA", "SEMANTICA", "INTEGRACION", "KQE", "PUBLICACION", "RECUPERACION", "RESPUESTA_CHAT", "RESPUESTA_MCP", "AGENTE"]},
+    "motor": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9._:@+-]{1,64}$"},
+    "motor_version": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9._:@+-]{1,64}$"},
+    "ontologia": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9._:@+-]{1,64}$", "description": "Formato C4, p. ej. 2.2.0-candidato@d70657bf."},
+    "semantica": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9._:@+-]{1,64}$"},
+    "kb_version": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9._:@+-]{1,64}$"},
+    "resultado": {"enum": ["OK", "PARCIAL", "ERROR", "OMITIDO", "ABSTENCION"], "description": "OMITIDO = no se ejecutó (sin cambio de huella, apagado, sin entrada). ABSTENCION = la etapa decidió no responder (recuperación, chat, MCP, agente)."},
+    "duracion_ms": {"type": ["integer", "null"], "minimum": 0},
+    "llamadas_modelo": {"type": "integer", "minimum": 0, "default": 0},
+    "tokens_in": {"type": ["integer", "null"], "minimum": 0},
+    "tokens_out": {"type": ["integer", "null"], "minimum": 0},
+    "coste_usd": {"type": ["number", "null"], "minimum": 0, "description": "null = no consta. Nunca se estima ni se rellena con 0."},
+    "error_tipo": {"type": ["string", "null"], "pattern": "^[A-Z][A-Z0-9_]{1,63}$", "description": "Código estable (códigos de ErrorApi o nombre de excepción en MAYÚSCULAS_CON_GUIONES)."},
+    "causa": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grado", "clase"],
+      "properties": {
+        "grado": {"enum": ["acreditada", "probable", "no_determinada"], "description": "acreditada exige evidencias_ref (prueba en intermedios o referencia); probable = compatible sin prueba; no_determinada = clase NO_DETERMINADA."},
+        "clase": {"enum": ["LECTURA", "EXTRACCION", "ONTOLOGIA", "SEMANTICA", "INTEGRACION", "KQE", "FALTA_INFORMACION", "RECUPERACION", "GENERACION_RESPUESTA", "FALLO_TECNICO", "NO_DETERMINADA"], "description": "Las 11 clases del diagnóstico del encargo (§12)."}
+      }
+    },
+    "evidencias_ref": {"type": "array", "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9._:#/@+=-]{1,160}$"}, "description": "Solo ids que quien consulta puede ver (doc_id, seg_id, afirmacion_id, decision_id, referencia). Sin texto."},
+    "tipo_evaluacion": {"enum": ["determinista", "ia_estimada", "referencia_acreditada"], "description": "determinista = hecho medido o regla; ia_estimada = un modelo lo estima (no es verdad de referencia); referencia_acreditada = contrastado con una referencia independiente verificable."},
+    "canal": {"type": ["string", "null"], "enum": ["API", "CHAT", "MCP", "AGENTE", "LOTE", null], "description": "Solo etapas de consulta (RECUPERACION, RESPUESTA_*, AGENTE)."},
+    "tipo_consulta": {"type": ["string", "null"], "pattern": "^[A-Z][A-Z0-9_]{1,40}$", "description": "Clase de la consulta (enrutador). Sin texto de la pregunta."},
+    "muestra": {"enum": ["TELEMETRIA", "REPRESENTATIVA", "DIRIGIDA", null], "description": "Origen del registro a efectos de tasas: TELEMETRIA (todo, sin evaluar), REPRESENTATIVA (muestra estratificada), DIRIGIDA (incidencias). Las tasas globales solo salen de TELEMETRIA y REPRESENTATIVA."}
+  },
+  "allOf": [
+    {"if": {"properties": {"causa": {"properties": {"grado": {"const": "no_determinada"}}}}}, "then": {"properties": {"causa": {"properties": {"clase": {"const": "NO_DETERMINADA"}}}}}},
+    {"if": {"properties": {"causa": {"properties": {"grado": {"enum": ["acreditada", "probable"]}}}}}, "then": {"properties": {"causa": {"properties": {"clase": {"not": {"const": "NO_DETERMINADA"}}}}}}},
+    {"if": {"properties": {"causa": {"properties": {"grado": {"const": "acreditada"}}}}}, "then": {"required": ["evidencias_ref"], "properties": {"evidencias_ref": {"minItems": 1}}}}
+  ]
+}

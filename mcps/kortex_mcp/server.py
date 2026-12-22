@@ -166,11 +166,15 @@ def crear_servidor(conocimiento=None, fabrica=None) -> MCPServer:
 
     if conocimiento is None:
         conocimiento = _config_conocimiento.configurado()
-    instrucciones = INSTRUCTIONS + " " + (herramientas.INSTRUCCIONES if conocimiento else (
+    instrucciones = INSTRUCTIONS + " " + (herramientas.instrucciones() if conocimiento else (
         "Kortex knowledge tools are not configured on this machine: if the user asks for them, call estado_sesion."))
     srv = MCPServer("Kortex", instructions=instrucciones, version=_release.version_cliente())
-    srv.tool()(list_collections)
-    srv.tool()(retrieve)
+    from .conocimiento import c6
+    escritor = c6.Escritor(lambda: _config_conocimiento.base())
+    activo = lambda: herramientas._activa("MCP_OBSERVABILIDAD")        # noqa: E731 — OBS-C6, apagado por defecto
+    for f in (list_collections, retrieve):
+        srv.tool()(c6.medir(f, escritor=escritor, version=_release.version_cliente, entorno=_config_conocimiento.entorno_nombre,
+                            activo=activo))
     herramientas.registrar_estado(srv)
     if conocimiento:
         herramientas.registrar(srv, fabrica)

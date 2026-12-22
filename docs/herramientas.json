@@ -1,6 +1,19 @@
 {
  "esquema": "kortex-mcp-herramientas/1",
  "nota": "Generado desde el código con tools/herramientas.py; no se edita a mano. En el servicio oficial no hay perfiles de permisos en el cliente: la API decide con el token de la persona en cada petición.",
+ "interruptores": {
+  "nota": "Cada capacidad nueva entra apagada (C8). Variable de entorno KORTEX_FEATURE_<NOMBRE>=1, o el nombre en la lista «funciones» de config.json (cliente oficial) o de la configuración firmada de distribución (línea instalada).",
+  "herramientas": [
+   "KORTEX_FEATURE_MCP_CONOCIMIENTO",
+   "KORTEX_FEATURE_MCP_CALIDAD",
+   "KORTEX_FEATURE_MCP_KQE_DECISIONES",
+   "KORTEX_FEATURE_MCP_CEE",
+   "KORTEX_FEATURE_MCP_SEE",
+   "KORTEX_FEATURE_MCP_OBSERVABILIDAD"
+  ],
+  "validacion_conceptual": "KORTEX_EXPERIMENTACION_CONCEPTUAL=0 rechaza laboratorio, el análisis conceptual y la publicación con experimento; en el entorno prod sin la variable también se rechaza",
+  "observabilidad": "KORTEX_FEATURE_MCP_OBSERVABILIDAD escribe un registro C6 local por llamada, sin contenido"
+ },
  "clientes": [
   {
    "id": "kortex-mcp",
@@ -725,6 +738,198 @@
         "preparar"
        ],
        "solo_lectura": false
+      }
+     ]
+    },
+    {
+     "id": "conocimiento_ampliado",
+     "nombre": "Conocimiento, KQE, calidad e impacto (apagado por defecto)",
+     "requiere": "Login oficial y el interruptor KORTEX_FEATURE_MCP_<X> de cada herramienta (variable de entorno o «funciones» de la configuración). Solo lectura salvo see.reanalisis (dos pasos y límite de coste). Lo que depende de SEE, CEE o las decisiones de KQE responde «no disponible» hasta que el servidor lo ofrezca",
+     "herramientas": [
+      {
+       "nombre": "conocimiento",
+       "descripcion": "Entidades, afirmaciones y versiones de la base de conocimiento que puedes leer, con sus evidencias: lectura de la KB publicada, nunca de equipos privados ajenos. Una afirmación sin cita es hipótesis; que algo no conste no prueba que sea falso. Para el texto literal de una cita usa «biblioteca» (segmentos, evidencia) o «ver_evidencia».",
+       "parametros": [
+        {
+         "nombre": "accion",
+         "obligatorio": true
+        },
+        {
+         "nombre": "ambito",
+         "obligatorio": false
+        },
+        {
+         "nombre": "entidad",
+         "obligatorio": false
+        },
+        {
+         "nombre": "afirmacion",
+         "obligatorio": false
+        },
+        {
+         "nombre": "documento",
+         "obligatorio": false
+        },
+        {
+         "nombre": "texto",
+         "obligatorio": false
+        },
+        {
+         "nombre": "tipo",
+         "obligatorio": false
+        },
+        {
+         "nombre": "estado",
+         "obligatorio": false
+        },
+        {
+         "nombre": "profundidad",
+         "obligatorio": false
+        },
+        {
+         "nombre": "limite",
+         "obligatorio": false
+        },
+        {
+         "nombre": "cursor",
+         "obligatorio": false
+        }
+       ],
+       "acciones": [
+        "entidades",
+        "entidad",
+        "grafo",
+        "afirmaciones",
+        "afirmacion",
+        "publicaciones",
+        "publicacion_actual",
+        "versiones_documento"
+       ],
+       "solo_lectura": true,
+       "interruptor": "KORTEX_FEATURE_MCP_CONOCIMIENTO"
+      },
+      {
+       "nombre": "kqe",
+       "descripcion": "Supervisión de calidad del conocimiento (KQE) de un ámbito, en solo lectura: estado, hallazgos, correcciones, ejecuciones y las decisiones registradas (C3). Exige permiso de curación en ese ámbito; el servidor decide. KQE nunca crea políticas ni corrige por sí solo lo que no está acreditado: en modo OBSERVE solo observa y propone.",
+       "parametros": [
+        {
+         "nombre": "accion",
+         "obligatorio": true
+        },
+        {
+         "nombre": "ambito",
+         "obligatorio": false
+        },
+        {
+         "nombre": "dimension",
+         "obligatorio": false
+        },
+        {
+         "nombre": "estado",
+         "obligatorio": false
+        },
+        {
+         "nombre": "resultado",
+         "obligatorio": false
+        },
+        {
+         "nombre": "limite",
+         "obligatorio": false
+        },
+        {
+         "nombre": "cursor",
+         "obligatorio": false
+        }
+       ],
+       "acciones": [
+        "estado",
+        "hallazgos",
+        "correcciones",
+        "ejecuciones",
+        "decisiones"
+       ],
+       "solo_lectura": true,
+       "interruptor": "KORTEX_FEATURE_MCP_CONOCIMIENTO",
+       "acciones_con_interruptor_propio": {
+        "decisiones": "KORTEX_FEATURE_MCP_KQE_DECISIONES"
+       }
+      },
+      {
+       "nombre": "calidad",
+       "descripcion": "Diagnóstico de calidad y de operación de la base de conocimiento, en solo lectura. Lo medido sale tal cual del servidor; lo que no está medido no se inventa («No evaluado»). Kortex mide el conocimiento que recupera y las respuestas que genera; las respuestas de un asistente externo no son observables y no se evalúan.",
+       "parametros": [
+        {
+         "nombre": "accion",
+         "obligatorio": true
+        },
+        {
+         "nombre": "ambito",
+         "obligatorio": false
+        },
+        {
+         "nombre": "desde",
+         "obligatorio": false
+        },
+        {
+         "nombre": "dias",
+         "obligatorio": false
+        },
+        {
+         "nombre": "limite",
+         "obligatorio": false
+        },
+        {
+         "nombre": "cursor",
+         "obligatorio": false
+        }
+       ],
+       "acciones": [
+        "metricas",
+        "diagnostico",
+        "errores",
+        "gasto",
+        "evaluacion"
+       ],
+       "solo_lectura": true,
+       "interruptor": "KORTEX_FEATURE_MCP_CALIDAD",
+       "acciones_con_interruptor_propio": {
+        "evaluacion": "KORTEX_FEATURE_MCP_CEE"
+       }
+      },
+      {
+       "nombre": "see",
+       "descripcion": "Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA: el plan de propagación exacto sobre la KB de un ámbito, sin ejecutar nada y sin tocar el conocimiento activo. «reanalisis» lanza el reanálisis selectivo de lo afectado: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es aparte y no se hace por MCP.",
+       "parametros": [
+        {
+         "nombre": "accion",
+         "obligatorio": true
+        },
+        {
+         "nombre": "propuesta",
+         "obligatorio": false
+        },
+        {
+         "nombre": "ambito",
+         "obligatorio": false
+        },
+        {
+         "nombre": "limite_usd",
+         "obligatorio": false
+        },
+        {
+         "nombre": "confirmar",
+         "obligatorio": false
+        }
+       ],
+       "acciones": [
+        "impacto",
+        "reanalisis"
+       ],
+       "solo_lectura": false,
+       "interruptor": "KORTEX_FEATURE_MCP_SEE",
+       "acciones_con_interruptor_propio": {
+        "reanalisis": "KORTEX_FEATURE_MCP_SEE"
+       }
       }
      ]
     }
@@ -1704,6 +1909,198 @@
        ],
        "solo_lectura": false,
        "disponible_en_servicio_oficial": true
+      }
+     ]
+    },
+    {
+     "id": "conocimiento_ampliado",
+     "nombre": "Conocimiento, KQE, calidad e impacto (apagado por defecto)",
+     "requiere": "Login oficial y el interruptor KORTEX_FEATURE_MCP_<X> de cada herramienta (variable de entorno o «funciones» de la configuración). Solo lectura salvo see.reanalisis (dos pasos y límite de coste). Lo que depende de SEE, CEE o las decisiones de KQE responde «no disponible» hasta que el servidor lo ofrezca",
+     "herramientas": [
+      {
+       "nombre": "conocimiento",
+       "descripcion": "Entidades, afirmaciones y versiones de la base de conocimiento que puedes leer, con sus evidencias: lectura de la KB publicada, nunca de equipos privados ajenos. Una afirmación sin cita es hipótesis; que algo no conste no prueba que sea falso. Para el texto literal de una cita usa «biblioteca» (segmentos, evidencia) o «ver_evidencia».",
+       "parametros": [
+        {
+         "nombre": "accion",
+         "obligatorio": true
+        },
+        {
+         "nombre": "ambito",
+         "obligatorio": false
+        },
+        {
+         "nombre": "entidad",
+         "obligatorio": false
+        },
+        {
+         "nombre": "afirmacion",
+         "obligatorio": false
+        },
+        {
+         "nombre": "documento",
+         "obligatorio": false
+        },
+        {
+         "nombre": "texto",
+         "obligatorio": false
+        },
+        {
+         "nombre": "tipo",
+         "obligatorio": false
+        },
+        {
+         "nombre": "estado",
+         "obligatorio": false
+        },
+        {
+         "nombre": "profundidad",
+         "obligatorio": false
+        },
+        {
+         "nombre": "limite",
+         "obligatorio": false
+        },
+        {
+         "nombre": "cursor",
+         "obligatorio": false
+        }
+       ],
+       "acciones": [
+        "entidades",
+        "entidad",
+        "grafo",
+        "afirmaciones",
+        "afirmacion",
+        "publicaciones",
+        "publicacion_actual",
+        "versiones_documento"
+       ],
+       "solo_lectura": true,
+       "interruptor": "KORTEX_FEATURE_MCP_CONOCIMIENTO"
+      },
+      {
+       "nombre": "kqe",
+       "descripcion": "Supervisión de calidad del conocimiento (KQE) de un ámbito, en solo lectura: estado, hallazgos, correcciones, ejecuciones y las decisiones registradas (C3). Exige permiso de curación en ese ámbito; el servidor decide. KQE nunca crea políticas ni corrige por sí solo lo que no está acreditado: en modo OBSERVE solo observa y propone.",
+       "parametros": [
+        {
+         "nombre": "accion",
+         "obligatorio": true
+        },
+        {
+         "nombre": "ambito",
+         "obligatorio": false
+        },
+        {
+         "nombre": "dimension",
+         "obligatorio": false
+        },
+        {
+         "nombre": "estado",
+         "obligatorio": false
+        },
+        {
+         "nombre": "resultado",
+         "obligatorio": false
+        },
+        {
+         "nombre": "limite",
+         "obligatorio": false
+        },
+        {
+         "nombre": "cursor",
+         "obligatorio": false
+        }
+       ],
+       "acciones": [
+        "estado",
+        "hallazgos",
+        "correcciones",
+        "ejecuciones",
+        "decisiones"
+       ],
+       "solo_lectura": true,
+       "interruptor": "KORTEX_FEATURE_MCP_CONOCIMIENTO",
+       "acciones_con_interruptor_propio": {
+        "decisiones": "KORTEX_FEATURE_MCP_KQE_DECISIONES"
+       }
+      },
+      {
+       "nombre": "calidad",
+       "descripcion": "Diagnóstico de calidad y de operación de la base de conocimiento, en solo lectura. Lo medido sale tal cual del servidor; lo que no está medido no se inventa («No evaluado»). Kortex mide el conocimiento que recupera y las respuestas que genera; las respuestas de un asistente externo no son observables y no se evalúan.",
+       "parametros": [
+        {
+         "nombre": "accion",
+         "obligatorio": true
+        },
+        {
+         "nombre": "ambito",
+         "obligatorio": false
+        },
+        {
+         "nombre": "desde",
+         "obligatorio": false
+        },
+        {
+         "nombre": "dias",
+         "obligatorio": false
+        },
+        {
+         "nombre": "limite",
+         "obligatorio": false
+        },
+        {
+         "nombre": "cursor",
+         "obligatorio": false
+        }
+       ],
+       "acciones": [
+        "metricas",
+        "diagnostico",
+        "errores",
+        "gasto",
+        "evaluacion"
+       ],
+       "solo_lectura": true,
+       "interruptor": "KORTEX_FEATURE_MCP_CALIDAD",
+       "acciones_con_interruptor_propio": {
+        "evaluacion": "KORTEX_FEATURE_MCP_CEE"
+       }
+      },
+      {
+       "nombre": "see",
+       "descripcion": "Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA: el plan de propagación exacto sobre la KB de un ámbito, sin ejecutar nada y sin tocar el conocimiento activo. «reanalisis» lanza el reanálisis selectivo de lo afectado: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es aparte y no se hace por MCP.",
+       "parametros": [
+        {
+         "nombre": "accion",
+         "obligatorio": true
+        },
+        {
+         "nombre": "propuesta",
+         "obligatorio": false
+        },
+        {
+         "nombre": "ambito",
+         "obligatorio": false
+        },
+        {
+         "nombre": "limite_usd",
+         "obligatorio": false
+        },
+        {
+         "nombre": "confirmar",
+         "obligatorio": false
+        }
+       ],
+       "acciones": [
+        "impacto",
+        "reanalisis"
+       ],
+       "solo_lectura": false,
+       "interruptor": "KORTEX_FEATURE_MCP_SEE",
+       "acciones_con_interruptor_propio": {
+        "reanalisis": "KORTEX_FEATURE_MCP_SEE"
+       }
       }
      ]
     }

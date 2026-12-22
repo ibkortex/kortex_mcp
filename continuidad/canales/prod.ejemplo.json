@@ -1,0 +1,37 @@
+{
+ "comentario": "Plantilla PÚBLICA del canal OFICIAL de PROD (sin valores reales). Cópiala a continuidad/canales/prod.local.json (no versionado) y rellena los marcadores SOLO con valores de PROD: clave KMS de PROD (nunca kortex-dev-mcp-1 ni su alias), bucket y distribución de PROD, pool y cliente de login de PROD. Antes de construir o firmar: python continuidad/tools/verificar_canal.py separacion --prod continuidad/canales/prod.local.json --dev continuidad/canales/dev.local.json. Procedimiento completo: docs/CANAL_PROD.md. Fases del anillo: «puente» (primer salto, lo firma aún la clave de las instalaciones) y «oficial» (firma la de PROD y las demás quedan revocadas): ver verificar_canal.py. Publicar el canal NO lo decide este repositorio: lo decide la orquestación del programa (D5).",
+ "distribucion": {
+  "esquema": "kortex-mcp-distribucion/1",
+  "entorno": "prod",
+  "servicio": {
+   "api_url": "https://<api oficial de PROD>",
+   "knowledge_prefijo": "/knowledge/v1",
+   "kb_prefijo": "/kb/v1",
+   "contrato": "knowledge-api/1",
+   "web_url": "https://<web oficial de PROD>"
+  },
+  "login": {"region": "<región>", "pool_id": "<pool de login de PROD>", "cliente_id": "<cliente público mcp-local de PROD>"},
+  "canal": {
+   "manifiesto": "https://<host del canal de PROD>/mcp/v2/manifest.json",
+   "paquetes": "https://<host del canal de PROD>/mcp/"
+  },
+  "anillo": {
+   "claves": [
+    {"kid": "kortex-prod-mcp-1", "estado": "activa", "pem": "<PEM pública de la clave KMS de PROD: aws kms get-public-key, huella SPKI documentada>"},
+    {"kid": "kortex-poc-mcp-2026-11", "estado": "activa", "pem": "<PEM pública de la clave que ya tienen las instalaciones: SOLO en la fase puente; en la fase oficial se quita de activas y pasa a revocadas>"}
+   ],
+   "revocadas": [
+    {"kid": "kortex-dev-mcp-1", "spki_sha256": "<huella SPKI de la clave de firma de DEV>", "motivo": "clave de DEV: nunca firma PROD"}
+   ]
+  },
+  "funciones": []
+ },
+ "publicacion": {
+  "url_paquetes": "https://<host del canal de PROD>/mcp/v2/",
+  "s3_canal": "s3://<bucket del canal de PROD>/mcp/v2/",
+  "kms_clave": "alias/<alias de la clave de firma de PROD>",
+  "cloudfront_distribucion": "<id de la distribución de PROD>",
+  "perfil_aws": "<perfil de PROD>",
+  "region_aws": "<región>"
+ }
+}

@@ -1,0 +1,233 @@
+"""Comprobaciones del canal OFICIAL de PROD del MCP instalado, sin firmar ni subir nada y sin credenciales de AWS.
+
+  separacion   la configuración del canal de PROD (continuidad/canales/prod.local.json) no reutiliza NADA del canal de DEV: clave de
+               firma (kid y huella SPKI), pool y cliente de login, API, host del canal, bucket, alias KMS y distribución; y la clave de
+               DEV figura como revocada en el anillo de PROD. Se ejecuta ANTES de construir y de firmar.
+                 python continuidad/tools/verificar_canal.py separacion --prod continuidad/canales/prod.local.json
+                        [--dev continuidad/canales/dev.local.json] [--fase puente|oficial] [--ejemplo]
+  en-vivo      lo que sirve el canal DESPUÉS de que S00 lo publique (solo GET, sin autenticación, sin seguir redirecciones): manifiesto y
+               firma con el anillo vigente de la configuración, host y ruta del paquete, huella y tamaño del ZIP, versión estrictamente
+               posterior a la instalada, y que el paquete trae una configuración de distribución del MISMO entorno, API y canal.
+                 python continuidad/tools/verificar_canal.py en-vivo --prod continuidad/canales/prod.local.json --instalada <AAAAMMDD.HHMM-commit>
+
+Fases del anillo de PROD (README de continuidad, «Rotación a la clave oficial»):
+  puente   primer salto: el paquete lo firma todavía la clave que ya tienen las instalaciones y lleva la de PROD como activa; el canal
+           del paquete ya es el de PROD. La clave de DEV NO puede estar activa en ninguna fase.
+  oficial  firma la clave de PROD y todas las demás claves están revocadas (también la de DEV).
+`--ejemplo` acepta los marcadores `<…>` de la plantilla pública (continuidad/canales/prod.ejemplo.json) y solo comprueba su estructura.
+Salida: una línea por comprobación («✓» o «✗»); código 1 si falla alguna."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlsplit
+
+RAIZ = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(RAIZ / "continuidad" / "mcp"))
+from kortex_mcp import actualizacion as A, distribucion as D  # noqa: E402
+
+MARCADOR = re.compile(r"[<>]")
+HOST_DEV = re.compile(r"(^|[.-])(dev|test|pre|sandbox|local)([.-]|$)", re.I)
+ESTADOS_FASE = ("puente", "oficial")
+
+
+def _host(url) -> str:
+    return urlsplit(str(url or "")).netloc.lower()
+
+
+def _bucket(s3) -> str:
+    return urlsplit(str(s3 or "")).netloc
+
+
+def _spki(pem) -> str | None:
+    try:
+        return D._clave({"kid": "x" * 3, "estado": "activa", "pem": pem}).spki_sha256
+    except D.Invalida:
+        return None
+
+
+def _claves(cfg) -> list[dict]:
+    return [c for c in ((cfg.get("distribucion") or {}).get("anillo") or {}).get("claves") or [] if isinstance(c, dict)]
+
+
+def _revocadas(cfg) -> list[dict]:
+    return [c for c in ((cfg.get("distribucion") or {}).get("anillo") or {}).get("revocadas") or [] if isinstance(c, dict)]
+
+
+def _g(cfg, *ruta):
+    for k in ruta:
+        cfg = cfg.get(k) if isinstance(cfg, dict) else None
+    return cfg
+
+
+def separacion(prod: dict, dev: dict | None = None, fase: str = "puente", ejemplo: bool = False) -> list[tuple[bool, str]]:
+    """Lista de (ok, mensaje). Nada de lo que devuelve incluye valores secretos: solo nombres, hosts y huellas públicas."""
+    r: list[tuple[bool, str]] = []
+
+    def chk(ok: bool, texto: str):
+        r.append((bool(ok), texto))
+
+    if fase not in ESTADOS_FASE:
+        raise ValueError(f"fase debe ser {' o '.join(ESTADOS_FASE)}")
+    d = prod.get("distribucion") or {}
+    pub = prod.get("publicacion") or {}
+    chk(d.get("entorno") == "prod", "entorno = prod")
+    texto = json.dumps(prod, ensure_ascii=False)
+    if ejemplo:
+        chk(bool(MARCADOR.search(texto)), "la plantilla pública lleva marcadores (ningún valor real en el repositorio)")
+    else:
+        chk(not MARCADOR.search(texto), "sin marcadores «<…>» (configuración completa)")
+        try:
+            D.validar(d)
+            chk(True, "distribucion.json válido (anillo con clave activa no revocada, canal https en un solo host)")
+        except D.Invalida as e:
+            chk(False, f"distribucion.json no válido: {e}")
+    host_canal = _host(_g(d, "canal", "manifiesto"))
+    chk(_host(_g(d, "canal", "paquetes")) == host_canal and bool(host_canal), "manifiesto y paquetes en el mismo host")
+    chk(_host(pub.get("url_paquetes")) == host_canal, "publicacion.url_paquetes en el host del canal")
+    if not ejemplo:
+        for nombre, valor in (("canal", host_canal), ("api", _host(_g(d, "servicio", "api_url"))), ("web", _host(_g(d, "servicio", "web_url"))),
+                              ("bucket", _bucket(pub.get("s3_canal"))), ("alias KMS", str(pub.get("kms_clave") or ""))):
+            chk(bool(valor) and not HOST_DEV.search(valor), f"{nombre}: sin marca de DEV/pruebas en el nombre")
+        chk("prod" in _bucket(pub.get("s3_canal")).lower(), "bucket del canal con «prod» en el nombre")
+        chk("prod" in str(pub.get("kms_clave") or "").lower(), "alias KMS con «prod» en el nombre")
+    kids = [c.get("kid") for c in _claves(prod)]
+    activas = [c for c in _claves(prod) if c.get("estado") == "activa"]
+    prod_kid = next((k for k in kids if k and "prod" in str(k).lower()), None)
+    chk(prod_kid is not None, "el anillo tiene una clave de PROD (kid con «prod»)")
+    chk(not any("dev" in str(k).lower() for k in (c.get("kid") for c in activas)), "ninguna clave de DEV activa en el anillo de PROD")
+    if fase == "oficial":
+        revocados = {c.get("kid") for c in _revocadas(prod)}
+        chk(len(activas) == 1 and activas[0].get("kid") == prod_kid, "fase oficial: la clave de PROD es la única activa")
+        chk(all(k in revocados for k in kids if k and k != prod_kid and not _prevista(prod, k)), "fase oficial: las demás claves, revocadas")
+    if dev is not None:
+        dd = dev.get("distribucion") or {}
+        pubd = dev.get("publicacion") or {}
+        chk(dd.get("entorno") == "dev", "la configuración de DEV es de entorno dev")
+        dev_kids = [c.get("kid") for c in _claves(dev)]
+        dev_spki = {_spki(c.get("pem")) for c in _claves(dev)} - {None}
+        chk(not set(kids) & set(dev_kids), "ningún kid de DEV en el anillo de PROD")
+        prod_spki = {_spki(c.get("pem")) for c in _claves(prod)} - {None}
+        chk(not prod_spki & dev_spki, "ninguna huella SPKI de DEV en el anillo de PROD")
+        rev_kid = {c.get("kid") for c in _revocadas(prod)}
+        rev_spki = {c.get("spki_sha256") for c in _revocadas(prod)}
+        chk(set(dev_kids) <= rev_kid, "los kid de DEV figuran como revocados en PROD")
+        chk(dev_spki <= rev_spki, "las huellas SPKI de DEV figuran como revocadas en PROD")
+        for nombre, a, b in (("canal", host_canal, _host(_g(dd, "canal", "manifiesto"))),
+                             ("API", _host(_g(d, "servicio", "api_url")), _host(_g(dd, "servicio", "api_url"))),
+                             ("pool de login", _g(d, "login", "pool_id"), _g(dd, "login", "pool_id")),
+                             ("cliente de login", _g(d, "login", "cliente_id"), _g(dd, "login", "cliente_id")),
+                             ("bucket", _bucket(pub.get("s3_canal")), _bucket(pubd.get("s3_canal"))),
+                             ("alias KMS", pub.get("kms_clave"), pubd.get("kms_clave")),
+                             ("distribución CloudFront", pub.get("cloudfront_distribucion"), pubd.get("cloudfront_distribucion"))):
+            chk(bool(a) and a != b, f"{nombre} distinto del de DEV")
+    return r
+
+
+def _prevista(cfg, kid) -> bool:
+    return any(c.get("kid") == kid and c.get("estado") == "prevista" for c in _claves(cfg))
+
+
+def _urllib_get(url: str, timeout: int = 15):
+    """GET sin credenciales y sin seguir redirecciones: (código, bytes)."""
+    class _SinRedireccion(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+    abrir = urllib.request.build_opener(_SinRedireccion).open
+    req = urllib.request.Request(url, headers={"Cache-Control": "no-cache", "User-Agent": "kortex-verificar-canal"})
+    try:
+        with abrir(req, timeout=timeout) as resp:
+            return resp.status, resp.read(A.MAX_ZIP + 1)
+    except urllib.error.HTTPError as e:
+        return e.code, b""
+
+
+def en_vivo(dist, instalada: str, get=_urllib_get) -> list[tuple[bool, str]]:
+    """Verifica lo que sirve el canal (`dist` = la distribución de PROD ya validada) como lo haría una instalación real."""
+    r: list[tuple[bool, str]] = []
+
+    def chk(ok, texto):
+        r.append((bool(ok), texto))
+
+    chk(dist.manifiesto.startswith("https://"), "el manifiesto se sirve por https")
+    cod_m, manifiesto = get(dist.manifiesto)
+    cod_f, firma = get(dist.firma)
+    chk(cod_m == 200 and manifiesto.lstrip().startswith(b"{"), f"manifest.json responde 200 con JSON (código {cod_m})")
+    chk(cod_f == 200 and bool(firma.strip()), f"manifest.json.sig responde 200 (código {cod_f})")
+    if not (cod_m == 200 and cod_f == 200):
+        return r
+    try:
+        m = A.validar_manifiesto(manifiesto, firma, dist, instalada)
+    except A.NoPosterior as e:
+        chk(False, f"versión: {e}")
+        return r
+    except A.Rechazo as e:
+        chk(False, f"el manifiesto no pasa la validación de una instalación: {e}")
+        return r
+    chk(True, f"firma válida con la clave vigente {m['kid']} y versión {m['version']} posterior a la instalada ({instalada})")
+    chk(m["kid"] in {c.kid for c in dist.vigentes()}, "el kid firmante está vigente en el anillo (no revocado)")
+    chk(A.url_valida(m["url"], dist), "la URL del paquete es https, del mismo host del canal y bajo el prefijo de paquetes")
+    cod_z, zip_bytes = get(m["url"])
+    chk(cod_z == 200, f"el paquete responde 200 (código {cod_z})")
+    if cod_z != 200:
+        return r
+    chk(len(zip_bytes) == m["tamano"] and hashlib.sha256(zip_bytes).hexdigest() == m["sha256"], "tamaño y SHA-256 del paquete = manifiesto")
+    try:
+        A.revisar_zip(zip_bytes, m, dependencias=False)
+        chk(True, "el ZIP pasa la revisión de una instalación (rutas, versión, commit, sin código fuera de KortexMCP/)")
+    except A.Rechazo as e:
+        chk(False, f"el ZIP no pasa la revisión: {e}")
+        return r
+    import io
+    import zipfile
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+        try:
+            nueva = D.validar(json.loads(z.read(A.DISTRIBUCION_ZIP).decode("utf-8")))
+        except (KeyError, ValueError, D.Invalida) as e:
+            chk(False, f"el paquete lleva una distribucion.json no válida: {e}")
+            return r
+    chk(nueva.entorno == dist.entorno, "el paquete es del mismo entorno")
+    chk(nueva.api_url == dist.api_url and nueva.host_canal == dist.host_canal, "el paquete apunta a la misma API y al mismo canal")
+    chk(not ({c.kid for c in nueva.vigentes()} & set(dist.revocadas_kid)), "el anillo del paquete no reactiva claves revocadas")
+    chk(bool(nueva.vigentes()), "el anillo del paquete tiene al menos una clave activa (las siguientes actualizaciones seguirán verificándose)")
+    return r
+
+
+def _imprimir(res: list[tuple[bool, str]]) -> int:
+    sys.stdout.reconfigure(errors="replace")
+    for ok, t in res:
+        print(("✓ " if ok else "✗ ") + t)
+    return 0 if all(ok for ok, _ in res) else 1
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("separacion")
+    s.add_argument("--prod", type=Path, required=True)
+    s.add_argument("--dev", type=Path, default=None)
+    s.add_argument("--fase", choices=ESTADOS_FASE, default="puente")
+    s.add_argument("--ejemplo", action="store_true")
+    v = sub.add_parser("en-vivo")
+    v.add_argument("--prod", type=Path, required=True)
+    v.add_argument("--instalada", required=True)
+    a = ap.parse_args(argv)
+    try:
+        prod = json.loads(a.prod.read_text(encoding="utf-8"))
+        if a.cmd == "separacion":
+            dev = json.loads(a.dev.read_text(encoding="utf-8")) if a.dev else None
+            return _imprimir(separacion(prod, dev, a.fase, a.ejemplo))
+        return _imprimir(en_vivo(D.validar(prod["distribucion"]), a.instalada))
+    except (OSError, ValueError, D.Invalida) as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
