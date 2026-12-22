@@ -17,7 +17,8 @@ from mcps.kortex_mcp.conocimiento import herramientas as H
 from mcps.kortex_mcp.conocimiento.cliente import Cliente, IDENTIDAD
 
 OFICIALES = {"list_collections", "retrieve", "estado_sesion"}
-CONOCIMIENTO = {"perfil", "consultar", "ver_evidencia", "estructura", "dudas", "responder_duda", "estado_documentos", "estado_cargas"}
+CONOCIMIENTO = {"perfil", "consultar", "ver_evidencia", "estructura", "dudas", "responder_duda", "estado_documentos", "estado_cargas",
+                "catalogos", "biblioteca", "propuestas", "laboratorio", "publicacion"}
 
 CONSULTA_V1 = {
     "consulta": "¿Quién aprueba el cierre?", "lector": "sub-prueba", "version_kb": 7,

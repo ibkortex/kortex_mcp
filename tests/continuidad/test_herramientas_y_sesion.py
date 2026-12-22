@@ -65,7 +65,8 @@ def test_mismos_nombres_y_parametros_que_la_20261209(literal, instalacion):
         assert ahora["req"] == antes["req"], nombre                                      # ni se exige ninguno nuevo
     assert puente["prompts"] == literal["prompts"]
     nuevas = set(puente["herramientas"]) - set(CONSULTA)
-    assert nuevas == {"ver_evidencia", "estructura", "dudas", "responder_duda", "estado_documentos", "estado_cargas"}
+    assert nuevas == {"ver_evidencia", "estructura", "dudas", "responder_duda", "estado_documentos", "estado_cargas",
+                      "catalogos", "biblioteca", "propuestas", "laboratorio", "publicacion"}
 
 
 # ---------------------------------------------------------------------- dobles

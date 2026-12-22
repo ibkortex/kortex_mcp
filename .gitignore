@@ -90,3 +90,4 @@ MANIFEST
 continuidad/distribucion.local.json
 continuidad/mcp/kortex_mcp/distribucion.json
 continuidad/_construccion/
+continuidad/canales/*.local.json
