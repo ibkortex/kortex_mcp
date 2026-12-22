@@ -13,8 +13,10 @@ ocho herramientas de conocimiento.
   calidad       metricas | diagnostico | errores | gasto | evaluacion
                 GET /kb/v1/metricas · calidad · operacion/errores · gasto                           (interruptor MCP_CALIDAD)
                 GET /kb/v1/evaluacion   resultados CEE (S04)                                        (interruptor MCP_CEE)
-  see           impacto | reanalisis
-                GET  /kb/v1/ontologia/propuestas/{PRS}/impacto   plan de impacto exacto, SOLO lectura
+  see           impacto | impacto_propuesta | reanalisis
+                GET  /kb/v1/ontologia/impacto?ambito=&ref=&cand=   impacto entre versiones (see-impacto/1, S03), SOLO lectura; 404/501 →
+                     «No disponible» (SEE apagado o ruta aún sin desplegar)
+                GET  /kb/v1/ontologia/propuestas/{PRS}/impacto   plan de impacto exacto de una propuesta, SOLO lectura
                 POST /kb/v1/ontologia/propuestas/{PRS}/reanalisis   reanálisis selectivo (S03; hoy 501)   (interruptor MCP_SEE)
 
 Interruptores (C8): `KORTEX_FEATURE_MCP_<NOMBRE>`, apagados por defecto. Con el interruptor apagado la herramienta NO se registra (la
@@ -75,7 +77,8 @@ OPERACIONES = {
     ("calidad", "errores"): ("GET", "/kb/v1/operacion/errores"),
     ("calidad", "gasto"): ("GET", "/kb/v1/gasto"),
     ("calidad", "evaluacion"): ("GET", "/kb/v1/evaluacion"),
-    ("see", "impacto"): ("GET", "/kb/v1/ontologia/propuestas/{id}/impacto"),
+    ("see", "impacto"): ("GET", "/kb/v1/ontologia/impacto"),
+    ("see", "impacto_propuesta"): ("GET", "/kb/v1/ontologia/propuestas/{id}/impacto"),
     ("see", "reanalisis"): ("POST", "/kb/v1/ontologia/propuestas/{id}/reanalisis"),
 }
 
@@ -83,11 +86,15 @@ AccionConocimiento = Literal["entidades", "entidad", "grafo", "afirmaciones", "a
                              "versiones_documento"]
 AccionKqe = Literal["estado", "hallazgos", "correcciones", "ejecuciones", "decisiones"]
 AccionCalidad = Literal["metricas", "diagnostico", "errores", "gasto", "evaluacion"]
-AccionSee = Literal["impacto", "reanalisis"]
+AccionSee = Literal["impacto", "impacto_propuesta", "reanalisis"]
+ACTIVOS_VERSION = ("ontologia", "semantica", "gobierno")
+MAX_DOCS_IMPACTO = 30                       # documentos afectados que se enseñan (el resto, por filtros de la web)
+CONTRATO_IMPACTO = "see-impacto/1"
 
 PATRONES_KB = {
     "id80": re.compile(r"^[A-Za-z0-9_.:-]{1,80}$"),
     "tipo": re.compile(r"^[A-Z_]{1,40}$"),
+    "versiones": re.compile(r"^(?:ontologia|semantica|gobierno):[A-Za-z0-9_.+@-]{1,80}(?:,(?:ontologia|semantica|gobierno):[A-Za-z0-9_.+@-]{1,80}){0,2}$"),
     "mayus": re.compile(r"^[A-Z_]{1,40}$"),
 }
 VERDADEROS = ("1", "true", "si", "sí", "yes", "on")
@@ -298,24 +305,41 @@ def registrar(srv, herramienta, cliente, carpeta, error, activa=None) -> None:
     # ================================================================== see
     if activa(GRUPO["see"]):
         @herramienta(ontologia.ANOT_LECTURA_Y_ESCRITURA)
-        def see(accion: AccionSee, propuesta: str | None = None, ambito: str | None = None, limite_usd: float | None = None,
-                confirmar: str | None = None) -> str:
-            """Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA: el plan de propagación exacto
-            sobre la KB de un ámbito, sin ejecutar nada y sin tocar el conocimiento activo. «reanalisis» lanza el reanálisis
-            selectivo de lo afectado: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es
-            aparte y no se hace por MCP.
+        def see(accion: AccionSee, ambito: str | None = None, ref: str | None = None, cand: str | None = None,
+                propuesta: str | None = None, limite_usd: float | None = None, confirmar: str | None = None) -> str:
+            """Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA y determinista (cero llamadas a
+            modelos): qué documentos, segmentos y entidades se ven afectados al pasar de unas versiones de ontología, semántica o
+            gobierno a otras, con su certeza, lo incierto (que exige decisión de una persona), los conceptos nuevos y el reproceso
+            necesario. «Sin impacto» solo aparece cuando se puede demostrar; el coste sale «No evaluado» si no está medido. No toca la KB.
+            «reanalisis» lanza el reanálisis selectivo: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la
+            versión es aparte y no se hace por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».
 
             Args:
-                accion: impacto (propuesta PRS-…, ámbito opcional) · reanalisis (propuesta, ámbito, limite_usd; sin «confirmar» solo
-                    previsualiza y devuelve un código).
-                propuesta: PRS-… (versión candidata).
-                ambito: «contrato:equipo».
+                accion: impacto (ambito, cand y opcionalmente ref) · impacto_propuesta (propuesta PRS-…, plan de una propuesta de
+                    versión) · reanalisis (propuesta, ámbito, limite_usd; sin «confirmar» solo previsualiza y devuelve un código).
+                ambito: «contrato:equipo» (obligatorio en impacto y reanalisis).
+                ref: impacto, versiones de partida «activo:versión,…» (p. ej. ontologia:2.2.0,semantica:1.1.1); por defecto, las vigentes.
+                cand: impacto, versiones candidatas «activo:versión,…» (p. ej. semantica:1.2.0). Activos: ontologia, semantica, gobierno.
+                propuesta: PRS-… (versión candidata; impacto_propuesta y reanalisis). Con «impacto» y sin «cand», equivale a impacto_propuesta.
                 limite_usd: reanalisis, el coste máximo que la persona autoriza (obligatorio).
                 confirmar: reanalisis, código de la previsualización cuando la persona confirma.
             """
+            if accion == "impacto" and not cand and propuesta:
+                accion = "impacto_propuesta"
+            if accion == "impacto":
+                params = {"ambito": kb.ambito(ambito, True), "ref": kb.v("versiones", ref, False), "cand": kb.v("versiones", cand)}
+                try:
+                    r = kb.get("/kb/v1/ontologia/impacto", {k: v for k, v in params.items() if v})
+                except kb.Error as e:
+                    if getattr(e, "estado", None) in (404, 501):
+                        return ("No disponible: el servidor no ofrece todavía el cálculo de impacto entre versiones (SEE apagado o ruta aún "
+                                "sin desplegar), o no existe en ese ámbito. No se ha calculado nada y no hay que inventar el impacto. "
+                                f"[{getattr(e, 'estado', '')}]")
+                    raise
+                return _impacto_texto(kb, r)
             p = kb.v("propuesta_version", propuesta)
             base = f"/kb/v1/ontologia/propuestas/{p}"
-            if accion == "impacto":
+            if accion == "impacto_propuesta":
                 return kb.salida(f"Impacto de {p} (solo lectura: plan de propagación, nada se ha ejecutado):",
                                  kb.get(f"{base}/impacto", {"ambito": kb.ambito(ambito)}))
             if accion == "reanalisis":
@@ -328,3 +352,31 @@ def registrar(srv, herramienta, cliente, carpeta, error, activa=None) -> None:
                                      cuerpo, nota=f"Si la persona acepta el coste: confirmar=\"{kb.codigo(ruta, cuerpo)}\".")
                 return kb.salida(f"Reanálisis de lo afectado por {p} solicitado:", kb.post(ruta, cuerpo))
             raise kb.Error(f"Acción desconocida: {accion}.")
+
+
+def _impacto_texto(kb, r: dict) -> str:
+    """Respuesta `see-impacto/1` → texto acotado: resumen, clases, incertidumbre, conceptos nuevos y reproceso; solo los primeros
+    documentos afectados. Nada se estima: lo que el servidor da como «No evaluado» se muestra así."""
+    if not isinstance(r, dict):
+        return kb.salida("Impacto:", r)
+    docs = (r.get("objetos_afectados") or {}).get("documentos") or []
+    vista = dict(r)
+    notas = []
+    if r.get("contrato") not in (None, CONTRATO_IMPACTO):
+        notas.append(f"Contrato inesperado ({r.get('contrato')}; se espera {CONTRATO_IMPACTO}): se muestra tal cual.")
+    if len(docs) > MAX_DOCS_IMPACTO:
+        oa = dict(vista.get("objetos_afectados") or {})
+        oa["documentos"] = docs[:MAX_DOCS_IMPACTO]
+        vista["objetos_afectados"] = oa
+        notas.append(f"Se enseñan {MAX_DOCS_IMPACTO} de {len(docs)} documentos afectados (totales en objetos_afectados.documentos_total"
+                     "); el detalle completo está en la web, en Validación conceptual → impacto.")
+    inc = r.get("incertidumbre") or {}
+    if inc.get("requiere_decision"):
+        notas.append("Hay elementos INCIERTOS: antes de activar, una persona debe aceptarlos explícitamente. No los trates como «sin impacto».")
+    if (r.get("resumen") or {}).get("masivo"):
+        notas.append("Impacto MASIVO: activar exige justificarlo.")
+    coste = ((r.get("reproceso") or {}).get("coste_estimado") or {})
+    if coste.get("estado") == "NO_EVALUADO":
+        notas.append("Coste del reproceso: No evaluado (no hay coste medido; no se estima).")
+    return kb.salida("Impacto entre versiones (see-impacto/1; solo lectura, determinista, sin modelos; la KB no se ha tocado):", vista,
+                     nota="\n".join(notas) or None)

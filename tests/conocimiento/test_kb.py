@@ -252,12 +252,54 @@ def test_evaluacion_cee_501_hoy_y_apagada_sin_interruptor(srv, backend, cliente,
 
 
 # ---------------------------------------------------------------------- SEE
-def test_impacto_solo_lectura(srv, backend):
+VISTA = {"contrato": "see-impacto/1", "plan_id": "P1", "huella": "abc", "ambito": AMB,
+         "clases": [{"clase": "REINTERPRETACION", "documentos": 3, "acciones": []}, {"clase": "INCIERTO", "documentos": 1, "acciones": []}],
+         "objetos_afectados": {"documentos": [{"doc": f"doc_{i:04d}", "clase": "REINTERPRETACION", "certeza": "EXACTA"} for i in range(45)],
+                               "documentos_total": 45, "truncado": False, "entidades": 7},
+         "incertidumbre": {"requiere_decision": True, "documentos_inciertos": 1, "elementos": [{"elemento": "T9", "motivo": "sin ancla"}]},
+         "conceptos_nuevos": [], "reproceso": {"llamadas_modelo_deterministas": 0, "coste_estimado": {"estado": "NO_EVALUADO", "usd": None}},
+         "resumen": {"universo": 238, "sin_impacto": 193, "fraccion_afectada": 0.19, "masivo": False}, "autorizable": False}
+
+
+def test_impacto_entre_versiones_contrato_see_impacto_1(srv, backend):
+    backend.respuestas[("GET", f"{KB}/ontologia/impacto")] = _ok(VISTA)
+    texto, error = _llamar(srv, "see", accion="impacto", ambito=AMB, ref="ontologia:2.2.0,semantica:1.1.1", cand="semantica:1.2.0")
+    assert not error and "see-impacto/1" in texto and "REINTERPRETACION" in texto
+    req = _ult(backend)
+    assert req.method == "GET" and dict(req.url.params) == {"ambito": AMB, "ref": "ontologia:2.2.0,semantica:1.1.1", "cand": "semantica:1.2.0"}
+    assert "doc_0029" in texto and "doc_0030" not in texto                           # solo los primeros 30
+    assert "Se enseñan 30 de 45" in texto and "INCIERTOS" in texto and "No evaluado" in texto
+    assert "sin ancla" in texto
+
+
+def test_impacto_valida_antes_de_la_red(srv, backend):
+    for args in ({"ambito": AMB, "cand": "otra:1.0"}, {"ambito": AMB, "cand": "semantica:1.2.0", "ref": "../x"},
+                 {"cand": "semantica:1.2.0"}, {"ambito": "sin-dos-puntos", "cand": "semantica:1.2.0"}):
+        texto, error = _llamar(srv, "see", accion="impacto", **args)
+        assert error, args
+    assert not _datos(backend)
+
+
+@pytest.mark.parametrize("codigo", [404, 501])
+def test_impacto_no_disponible_no_rompe(srv, backend, codigo):
+    backend.respuestas[("GET", f"{KB}/ontologia/impacto")] = _err(codigo, "NO_ENCONTRADO" if codigo == 404 else "PENDIENTE")
+    texto, error = _llamar(srv, "see", accion="impacto", ambito=AMB, cand="semantica:1.2.0")
+    assert not error and texto.startswith("No disponible") and "no hay que inventar el impacto" in texto
+
+
+def test_impacto_otros_errores_si_son_errores(srv, backend):
+    backend.respuestas[("GET", f"{KB}/ontologia/impacto")] = _err(403, "NO_AUTORIZADO")
+    texto, error = _llamar(srv, "see", accion="impacto", ambito=AMB, cand="semantica:1.2.0")
+    assert error and "no tiene permiso" in texto
+
+
+def test_impacto_de_una_propuesta_sigue_siendo_solo_lectura(srv, backend):
     backend.respuestas[("GET", f"{KB}/ontologia/propuestas/{PRS}/impacto")] = _ok({"propuesta": PRS, "plan": {"afirmaciones": 12}})
-    texto, error = _llamar(srv, "see", accion="impacto", propuesta=PRS, ambito=AMB)
-    assert not error and "12" in texto and "nada se ha ejecutado" in texto
-    assert _ult(backend).method == "GET" and _ult(backend).url.params["ambito"] == AMB
-    assert _llamar(srv, "see", accion="impacto", propuesta="PRS-malo")[1]
+    for accion in ("impacto_propuesta", "impacto"):                                    # «impacto» con solo propuesta equivale
+        texto, error = _llamar(srv, "see", accion=accion, propuesta=PRS, ambito=AMB)
+        assert not error and "12" in texto and "nada se ha ejecutado" in texto
+        assert _ult(backend).method == "GET" and _ult(backend).url.params["ambito"] == AMB
+    assert _llamar(srv, "see", accion="impacto_propuesta", propuesta="PRS-malo")[1]
 
 
 def test_reanalisis_dos_pasos_con_limite_de_coste(srv, backend):
