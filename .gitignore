@@ -85,3 +85,9 @@ MANIFEST
 
 # env switchs
 .env.*
+
+# Continuidad del MCP instalado: valores reales del entorno y salidas de construcción (nunca en el repositorio público)
+continuidad/distribucion.local.json
+continuidad/mcp/kortex_mcp/distribucion.json
+continuidad/_construccion/
+continuidad/canales/*.local.json

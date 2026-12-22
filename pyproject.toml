@@ -1,19 +1,39 @@
 [project]
 name = "kortex-mcp"
-version = "0.1.0"
-description = "Kortex data plane MCP server for Claude Desktop"
+# Version of the MCP CLIENT package (own semver, continuing from the last distributed v0.0.4 / 0.1.0): single source in
+# mcps/kortex_mcp/version_cliente.py. It is NOT the Kortex platform release (VERSION file, X-Kortex-Release) nor the API contract.
+dynamic = ["version"]
+description = "Kortex MCP server: data plane (personal API key) and knowledge-api/1 tools (official login SRP + TOTP), over stdio or local HTTP"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "mcp>=2,<3",
     "httpx>=0.27.0",
+    # Official login (Cognito USER_SRP_AUTH + SOFTWARE_TOKEN_MFA) with the public client: SRP maths and the
+    # unsigned cognito-idp calls. pycognito already depends on boto3.
+    "pycognito>=2024.5.1",
+    # Signed update manifest (ECDSA P-256). Already a transitive dependency of mcp (pyjwt[crypto]).
+    "cryptography>=42",
 ]
 
 [project.scripts]
 kortex-mcp = "mcps.kortex_mcp.server:main"
 
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.hatch.version]
+path = "mcps/kortex_mcp/version_cliente.py"
+
 [tool.hatch.build.targets.wheel]
 packages = ["mcps"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

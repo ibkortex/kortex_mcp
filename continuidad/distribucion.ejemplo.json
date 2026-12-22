@@ -1,0 +1,44 @@
+{
+ "comentario": "Plantilla PÚBLICA (sin valores reales). Cópiala a continuidad/distribucion.local.json (no versionado) y rellena los marcadores. «distribucion» viaja dentro del paquete firmado como mcp/kortex_mcp/distribucion.json; «literal» solo sirve para tools/verificar_origen.py; «publicacion», para las instrucciones de firma y subida.",
+ "literal": {
+  "CDN_HOST_POC": "<host del CDN de la PoC>",
+  "API_INGESTA_HOST_POC": "<host del API Gateway de la ingesta de la PoC>",
+  "POOL_INGESTA_POC": "<pool de la ingesta de la PoC>",
+  "CLIENTE_MCP_POC": "<cliente MCP de la PoC>",
+  "CLIENTE_WEB_POC": "<cliente web de la PoC>",
+  "CDN_HOST_KB_POC": "<host del CDN de la KB de la PoC>",
+  "POOL_KB_ANTIGUO_POC": "<pool antiguo de la KB>",
+  "CLIENTE_KB_ANTIGUO_POC": "<cliente antiguo de la KB>",
+  "ALIAS_KMS_FIRMA_POC": "<alias KMS de firma de la PoC, sin alias/>"
+ },
+ "distribucion": {
+  "esquema": "kortex-mcp-distribucion/1",
+  "entorno": "prod",
+  "servicio": {
+   "api_url": "https://<api oficial>",
+   "knowledge_prefijo": "/knowledge/v1",
+   "kb_prefijo": "/kb/v1",
+   "contrato": "knowledge-api/1",
+   "web_url": "https://<web oficial>"
+  },
+  "login": {"region": "<región>", "pool_id": "<pool oficial>", "cliente_id": "<cliente público mcp-local>"},
+  "canal": {
+   "manifiesto": "https://<host del canal vigente>/mcp/v2/manifest.json",
+   "paquetes": "https://<host del canal vigente>/mcp/"
+  },
+  "anillo": {
+   "claves": [
+    {"kid": "kortex-poc-mcp-2026-11", "estado": "activa", "pem": "<PEM pública de la clave KMS vigente: aws kms get-public-key, huella SPKI documentada>"},
+    {"kid": "kortex-oficial-mcp-1", "estado": "prevista", "pem": "<PEM pública de la clave oficial cuando exista>"}
+   ],
+   "revocadas": []
+  }
+ },
+ "publicacion": {
+  "url_paquetes": "https://<host del canal vigente>/mcp/v2/",
+  "s3_canal": "s3://<bucket del canal vigente>/mcp/v2/",
+  "kms_clave": "alias/<alias de la clave de firma vigente>",
+  "cloudfront_distribucion": "<id de la distribución del canal>",
+  "perfil_aws": "<perfil>"
+ }
+}

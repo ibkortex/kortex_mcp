@@ -1,0 +1,10 @@
+# Versiones probadas (20/11/2026) para el paquete de distribución (mcp/distribucion). En el repositorio vale requirements.txt.
+# 27/11/2026 (v2): la instalación usa mcp/requirements-hashes.txt (todas las dependencias con sus huellas; se regenera con
+# tools/empaquetar_mcp.py --bloquear-dependencias). Si este fichero cambia, la actualización firmada no se instala sola: reinstalación.
+mcp==2.3.0
+pycognito==2024.5.1
+requests==2.34.2
+boto3==1.43.117
+uvicorn==0.54.0
+starlette==1.10.0
+cryptography==50.0.2

@@ -1,0 +1,2 @@
+MARCADOR: aquí va la clave PÚBLICA (PEM, EC P-256) de la clave KMS de firma del MCP, exportada con `aws kms get-public-key`.
+Mientras este fichero no contenga «BEGIN PUBLIC KEY», el MCP no ofrece ninguna actualización. Nunca una clave privada.
