@@ -20,7 +20,7 @@ def test_repositorio_limpio():
 def test_ficheros_nuevos_sin_versionar_tambien_limpios():
     nuevos = [str(p) for p in (RAIZ / "mcps").rglob("*.py")] + [str(p) for p in (RAIZ / "tests").rglob("*.py")]
     nuevos += [str(p) for p in (RAIZ / "continuidad").rglob("*")                      # la línea de continuidad (salvo lo local)
-               if p.is_file() and p.name != "distribucion.local.json" and "_construccion" not in p.parts
+               if p.is_file() and not p.name.endswith(".local.json") and "_construccion" not in p.parts
                and "__pycache__" not in p.parts and p.name != "distribucion.json"]
     assert B.barrer(nuevos) == []
 
