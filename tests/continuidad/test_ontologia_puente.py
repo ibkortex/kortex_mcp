@@ -71,6 +71,7 @@ def test_catalogos_y_laboratorio_por_la_puente(instalacion):
         ("GET", OM + "/experimentos/EXP-0123456789ab"): Resp(403, {"error": "NO_AUTORIZADO", "mensaje": "falta el grupo",
                                                                    "trace_id": "t-403"}),
         ("POST", OM + "/conjuntos"): Resp(201, {"conjunto": {"id": "CONJ-0123456789ab"}}),
+        ("GET", OM + "/biblioteca/documentos/DOC-0001"): Resp(200, {"doc": "DOC-0001", "ambito": "C-EJ:T-UNO"}),
     })
     texto, error = llamar("catalogos", accion="activos")
     assert not error and "2.2.0" in texto

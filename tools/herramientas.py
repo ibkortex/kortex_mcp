@@ -176,7 +176,7 @@ def _generar() -> dict:
                          "motivo": "La administración de la base de conocimiento no se ofrece por MCP: se hace en la web oficial."},
                         {"perfil": "ontology_manager_publicacion",
                          "acciones": ["aprobar o rechazar una versión candidata", "publicar", "activar", "revertir una activación",
-                                      "limpiar experimentos", "definir KPIs"],
+                                      "definir KPIs"],
                          "motivo": "Exigen la web oficial y autorización humana; por MCP solo se prepara la propuesta de publicación."}],
     }
 

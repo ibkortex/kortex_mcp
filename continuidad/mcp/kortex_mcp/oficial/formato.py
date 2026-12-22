@@ -62,21 +62,60 @@ def consulta(r: dict) -> str:
     return "\n".join(out)
 
 
+SIN_NOMBRE = "Ámbito sin nombre"
+
+
+def nombre_ambito(d: dict, clave: str = "ambito") -> str:
+    """Nombre funcional de un ámbito para mostrar («CSC», «Redes / Tramitaciones») con el id técnico entre paréntesis. Usa
+    `ambito_nombre` o `etiqueta` de la API (nombres funcionales del gobierno ORG); nunca muestra solo el id."""
+    a = d.get(clave)
+    if not a:
+        return "—"
+    n = d.get(f"{clave}_nombre") or (d.get("etiqueta") if clave == "ambito" else None)
+    return f"{n or SIN_NOMBRE} ({a})"
+
+
+def _fecha(x) -> str:
+    return str(x)[:10] if x else "—"
+
+
+def transversal(tv) -> str | None:
+    """`transversal` de /me: objeto {activo, desde, hasta, motivo, alcance, excluidos} (antes, la cadena de la compartición)."""
+    if not isinstance(tv, dict):
+        return None
+    if not tv.get("activo"):
+        return "Lectura transversal: no activa (lees solo los ámbitos de tus grants)."
+    t = f"Lectura transversal: activa desde {_fecha(tv.get('desde'))}" + (f" hasta {_fecha(tv.get('hasta'))}" if tv.get("hasta") else "")
+    if tv.get("alcance"):
+        t += f" · alcance {tv['alcance']}"
+    if tv.get("motivo"):
+        t += f" · motivo: {_corto(tv['motivo'], 200)}"
+    exc = tv.get("excluidos") or []
+    nombres = [str(e.get("etiqueta") or e.get("ambito") or e.get("contrato") or e) if isinstance(e, dict) else str(e) for e in exc]
+    t += ". Excluidos: " + (", ".join(nombres) if nombres else "ninguno") + "."
+    return t
+
+
 def perfil(p: dict) -> str:
-    out = [f"Usuario: {p.get('nombre') or p.get('usuario') or '—'}"]
+    out = [f"Usuario: {p.get('nombre') or p.get('usuario') or '—'}" + (" · administrador de la plataforma" if p.get("plataforma_admin") else "")]
     ambitos = p.get("ambitos") or []
     if ambitos:
-        out.append("Ámbitos (contrato:equipo) y rol:")
+        out.append("Ámbitos (nombre funcional, id técnico) y rol:")
         for a in ambitos:
-            extra = " · ".join(x for x in (f"vía {a['via']}" if a.get("via") else "", "privado" if a.get("privado") else "") if x)
-            out.append(f"- {a.get('ambito')}: {a.get('rol')}" + (f" ({extra})" if extra else ""))
+            via = {"TRANSVERSAL": "lectura transversal"}.get(a.get("via"), a.get("via"))
+            extra = " · ".join(x for x in (f"vía {via}" if via else "", "privado" if a.get("privado") else "") if x)
+            out.append(f"- {nombre_ambito(a)}: {a.get('rol')}" + (f" ({extra})" if extra else ""))
     else:
         out.append("Sin ámbitos legibles: no puedes consultar documentación hasta que te concedan acceso a un equipo.")
     cap = p.get("capacidades") or {}
     if cap:
         out.append("Puedes: " + (", ".join(k.replace("_", " ") for k, v in cap.items() if v) or "nada todavía"))
-    if p.get("transversal"):
-        out.append(f"Conocimiento transversal entre equipos: {p['transversal']}")
+    tv = transversal(p.get("transversal"))
+    if tv:
+        out.append(tv)
+    comp = p.get("comparticion") or (p.get("transversal") if isinstance(p.get("transversal"), str) else None)
+    if comp:
+        out.append(f"Compartición de conocimiento entre equipos: {comp}")
     if p.get("version_motor"):
         out.append(f"Motor: {p['version_motor']}")
     return "\n".join(out)
@@ -129,7 +168,7 @@ def dudas(r: dict) -> str:
 
 
 def documento(d: dict) -> str:
-    linea = f"- {d.get('nombre') or d.get('documento')} · {d.get('estado')} · ámbito {d.get('ambito') or '—'}"
+    linea = f"- {d.get('nombre') or d.get('documento')} · {d.get('estado')} · ámbito {nombre_ambito(d)}"
     if d.get("version"):
         linea += f" · v{d['version']}"
     if d.get("carga"):
@@ -149,7 +188,7 @@ def documentos(r: dict) -> str:
 
 def carga(c: dict) -> str:
     f = c.get("ficheros") or {}
-    linea = f"- {c.get('carga')} · {c.get('estado')} · {c.get('tipo')} · ámbito {c.get('ambito')} · creada {c.get('creada_en')}"
+    linea = f"- {c.get('carga')} · {c.get('estado')} · {c.get('tipo')} · ámbito {nombre_ambito(c)} · creada {c.get('creada_en')}"
     if f:
         linea += f" · ficheros {f.get('confirmados', 0)}/{f.get('previstos') or f.get('registrados', 0)} confirmados"
     docs = c.get("documentos") or {}

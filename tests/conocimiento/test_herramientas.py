@@ -99,7 +99,7 @@ def test_perfil_evidencia_estructura_dudas_documentos_cargas(srv, backend):
             "carga": "CG-0123456789abcdef", "ambito": "c1:e1", "tipo": "MASIVA", "estado": "EN_PROCESO", "creada_por": "sub-prueba",
             "creada_en": "2026-12-21T10:00:00Z", "ficheros": {"previstos": 3, "confirmados": 2}}),
     })
-    assert "c1:e1: lector" in _llamar(srv, "perfil")[0]
+    assert "(c1:e1): lector" in _llamar(srv, "perfil")[0]
     assert "Cierre > Aprobación" in _llamar(srv, "ver_evidencia", {"documento": "DOC-0001", "segmento": "s-0003"})[0]
     assert "2. Cerrar" in _llamar(srv, "estructura", {"id": "EST-1"})[0]
     t = _llamar(srv, "dudas")[0]
