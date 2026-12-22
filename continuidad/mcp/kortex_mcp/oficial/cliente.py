@@ -7,7 +7,9 @@ lo que ya tiene la .venv instalada (la versión puente no añade dependencias). 
 - `X-Trace-Id` propio en cada petición; GET se reintenta ante 429/502/503/504 o sin conexión; un POST solo con Idempotency-Key;
 - 401 → se renueva el token una vez; las redirecciones no se siguen (el token no viaja a otro destino);
 - la release de la plataforma (cabecera `X-Kortex-Release`) se anota para quien_soy / estado.
-La base (`servicio.api_url` + prefijo del contrato) sale de la configuración de distribución firmada. Nunca se registran tokens."""
+La base (`servicio.api_url` + prefijo del contrato) sale de la configuración de distribución firmada; las herramientas del Ontology
+Manager (ontologia.py) usan el prefijo `kb_prefijo` de la misma distribución (rutas /kb/v1/ontologia del mismo contrato). Nunca se
+registran tokens."""
 from __future__ import annotations
 
 import re
@@ -59,6 +61,15 @@ def _sin_identidad(datos: dict | None, donde: str) -> None:
                                "la identidad sale solo del login.")
 
 
+def _detalle(d) -> str:
+    """El `detalle` de un error tipado (p. ej. la estimación cuando el límite de coste no basta), acotado."""
+    if not d:
+        return ""
+    import json
+    s = json.dumps(d, ensure_ascii=False, default=str)
+    return " · detalle: " + (s if len(s) <= 1500 else s[:1500] + "…")
+
+
 def _limpios(params: dict | None) -> dict:
     return {k: v for k, v in (params or {}).items() if v not in (None, "")}
 
@@ -73,8 +84,9 @@ class Cliente:
         self.user_agent = user_agent or f"kortex-mcp-instalado/{actualizacion.local() or 'desarrollo'}"
 
     def pedir(self, metodo: str, ruta: str, *, params: dict | None = None, cuerpo: dict | None = None,
-              idempotencia: str | None = None) -> dict:
+              idempotencia: str | None = None, base: str | None = None) -> dict:
         metodo = metodo.upper()
+        base = base or self.base
         params = _limpios(params)
         _sin_identidad(params, "la consulta")
         _sin_identidad(cuerpo, "el cuerpo")
@@ -90,7 +102,7 @@ class Cliente:
             if idempotencia is not None:
                 cab["Idempotency-Key"] = idempotencia
             try:
-                r = self.http.request(metodo, self.base + ruta, params=params or None, json=cuerpo, headers=cab, timeout=TIMEOUT,
+                r = self.http.request(metodo, base + ruta, params=params or None, json=cuerpo, headers=cab, timeout=TIMEOUT,
                                       allow_redirects=False)
                 versiones.anotar_plataforma(r.headers.get(versiones.CABECERA))
             except requests.Timeout:
@@ -152,9 +164,17 @@ class Cliente:
         base = textos.get(r.status_code, f"El servicio oficial ha respondido {r.status_code}")
         detalle = f": {mensaje}" if mensaje else ""
         cod = f" [{codigo}]" if codigo else ""
+        cod += _detalle(j.get("detalle"))
         return ErrorKortex(f"{base}{detalle}{cod}{sufijo}", r.status_code, codigo, trace)
 
     # ------------------------------------------------------------------ operaciones del contrato (knowledge-api/1)
+    def ontologia(self, metodo: str, ruta: str, *, params: dict | None = None, cuerpo: dict | None = None,
+                  idempotencia: str | None = None) -> dict:
+        """Rutas del Ontology Manager: `ruta` empieza por /ontologia (→ servicio.api_url + kb_prefijo + /ontologia/…)."""
+        if not ruta.startswith("/ontologia/") or ".." in ruta or "//" in ruta:
+            raise PeticionInvalida("Ruta del Ontology Manager no válida.")
+        return self.pedir(metodo, ruta, params=params, cuerpo=cuerpo, idempotencia=idempotencia, base=self.sesion.dist.kb_url)
+
     def perfil(self) -> dict:
         return self.pedir("GET", "/me")
 
