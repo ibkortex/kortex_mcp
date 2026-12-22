@@ -51,7 +51,7 @@ if ($Paso -eq "preparar") {
     & $py -c "import mcp, pycognito, requests, uvicorn, cryptography; print('dependencias OK')"
     Write-Host ""
     Write-Host "SIGUIENTE (lo hace la persona en SU terminal PowerShell, no Claude Code):"
-    Write-Host "  1) si es su primera vez: entrar en la web con la contraseña temporal, cambiarla y dar de alta la aplicación de autenticación"
+    Write-Host "  1) si es su primera vez: entrar en la web oficial de Kortex con la contraseña temporal, cambiarla y dar de alta la aplicación de autenticación"
     Write-Host "  2) & `"$py`" `"$lanzador`" login   (usuario, contraseña y código de 6 dígitos)"
     exit 0
 }
@@ -59,9 +59,8 @@ if ($Paso -eq "preparar") {
 # ---------------------------------------------------------------- activar
 if (-not (Test-Path $py)) { Write-Host "Primero: instalar.ps1 -Paso preparar"; exit 20 }
 $claude = Get-Command claude -ErrorAction SilentlyContinue      # 24/11/2026: sin la CLI (solo Claude de escritorio) se registra igual
-# hay login si hay usuario guardado Y su sesión (credenciales_*.json ya no lleva contraseña: solo el usuario)
-$hayLogin = @("consulta", "admin") | Where-Object {
-    (Test-Path (Join-Path $kortex "credenciales_$_.json")) -and (Get-ChildItem -Path $kortex -Filter "sesion_$($_)_*.json" -ErrorAction SilentlyContinue) }
+# 22/12/2026: hay login si existe la sesión OFICIAL cifrada (%USERPROFILE%\.kortex\<entorno>\sesion.dpapi, la que deja «kortex.py login»)
+$hayLogin = @(Get-ChildItem -Path $kortex -Filter "sesion.dpapi" -Recurse -Depth 1 -File -ErrorAction SilentlyContinue)
 if (-not $hayLogin) {
     Write-Host "FALTA_LOGIN: no hay ningún login (o no terminó). La persona debe ejecutar en SU terminal (usuario, contraseña y código):"
     Write-Host "  & `"$py`" `"$lanzador`" login"

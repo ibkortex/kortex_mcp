@@ -33,6 +33,9 @@ if ($lista) {
     foreach ($perfil in $lista) { if ($puertos[$perfil]) { Lanzar "--perfil $perfil" $perfil $puertos[$perfil] } else { Write-Host "Perfil desconocido: $perfil" } }
     exit 0
 }
-$hayLogin = @("admin", "consulta") | Where-Object { Test-Path (Join-Path $registros "credenciales_$_.json") }
+# 22/12/2026: vale el login OFICIAL (%USERPROFILE%\.kortex\<entorno>\sesion.dpapi, versión puente) o, en las instalaciones que ya
+# tenían uno, el usuario guardado de versiones anteriores (el MCP explica entonces cómo hacer el login oficial)
+$hayLogin = @(Get-ChildItem -Path $registros -Filter "sesion.dpapi" -Recurse -Depth 1 -File -ErrorAction SilentlyContinue) +
+    @(@("admin", "consulta") | Where-Object { Test-Path (Join-Path $registros "credenciales_$_.json") })
 if (-not $hayLogin) { Write-Host "No hay ningún login: ejecuta antes  & `"$py`" `"$lanzador`" login"; exit 3 }
 Lanzar "" "kortex" 8765

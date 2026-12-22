@@ -66,10 +66,19 @@ El repositorio es público. Los valores reales van en `continuidad/distribucion.
 ## Construir, firmar y publicar (no se ha ejecutado)
 
 ```powershell
-python continuidad/tools/construir_puente.py --config continuidad/distribucion.local.json --kid <kid de la clave vigente> [--ref <commit>] [--novedad "…"]
+python continuidad/tools/construir_puente.py --canal <canal> --kid <kid de la clave del canal> [--ref <commit>] [--novedad "…"]
+python continuidad/tools/firmar_puente.py --canal <canal> [--version <versión>] [--pem-instalada <clave_publica_mcp.pem>] [--ejecutar]
 ```
 
-Genera en `continuidad/_construccion/<versión>/` (no versionado) el ZIP (todo bajo `KortexMCP/`, entradas ordenadas, fecha y permisos
+**Por canal** (22/12/2026): cada canal tiene su configuración local no versionada `continuidad/canales/<canal>.local.json` (misma
+forma que `distribucion.ejemplo.json`, más `publicacion.region_aws`): servicio, login, canal, anillo y clave KMS **propios**. Un
+canal de validación (p. ej. `dev`) lleva en el anillo solo la clave de firma de ese canal, de modo que nada de lo que se construya
+para él lo aceptaría una instalación real (que solo confía en la clave de su canal). `firmar_puente.py` sin `--ejecutar` solo
+imprime las órdenes; con `--ejecutar` comprueba que la clave KMS de la configuración es exactamente la del `kid` del anillo del
+paquete (huella SPKI), firma con `aws kms sign` y verifica con `verificar_firma.py` antes de dejar `manifest.json.sig`. Nunca sube
+nada. `--config <fichero>` sigue valiendo sin canal.
+
+Genera en `continuidad/_construccion/<canal>/<versión>/` (no versionado) el ZIP (todo bajo `KortexMCP/`, entradas ordenadas, fecha y permisos
 fijos: mismo commit + misma configuración = mismo SHA-256), el `manifest.json` **sin firmar** (≤ 4096 B, límite de KMS Sign RAW),
 `construccion.json` y `FIRMAR_Y_PUBLICAR.md` con las órdenes exactas: `aws kms sign --message-type RAW --signing-algorithm
 ECDSA_SHA_256` con la clave vigente, `tools/verificar_firma.py` (también contra la `clave_publica_mcp.pem` de una instalación
@@ -89,6 +98,19 @@ y rechaza cualquier otro host. Recorre: arranque (stdio y HTTP), detección, act
 acción manual de L1), login oficial con invalidación de la sesión de la PoC, uso de las herramientas, y actualizaciones futuras con el
 anillo nuevo (y sus rechazos), versión rota con vuelta atrás automática y `volver-atras`. El diálogo de Windows lo pulsa la propia
 prueba, como la persona.
+
+## Prueba contra un entorno real, aislada
+
+```powershell
+py -3.14 continuidad/pruebas/instalacion_aislada.py preparar --zip <KortexMCP_20261209.zip> --destino <carpeta nueva> --canal-host <host del canal de validación> --pem <clave pública de firma de ese canal>
+py -3.14 continuidad/pruebas/instalacion_aislada.py estado|herramientas|actualizar|aplicar|login|llamar|volver-atras|logout --destino <carpeta>
+```
+
+Una copia de la 20261209 en su propia carpeta, con su propio `%USERPROFILE%` (sesión, ficha local, actualizaciones y registros no
+tocan los de la persona), el canal y la clave de confianza cambiados **solo en la copia**, el servidor HTTP de prueba en el puerto
+8775 y sin registrarse en Claude Desktop ni en Claude Code: las herramientas se llaman desde el script por stdio, como Claude
+Desktop. Recorre el mismo camino que una instalación real (aviso, `actualizar_mcp` con el diálogo de Windows, acción L1, login
+oficial, herramientas) contra el servicio real del canal.
 
 ## Limitaciones para una transición automática segura
 
