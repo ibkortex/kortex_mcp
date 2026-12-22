@@ -83,6 +83,7 @@ class Cliente:
         self.dormir = dormir
         from .. import actualizacion
         self.user_agent = user_agent or f"kortex-mcp-instalado/{actualizacion.local() or 'desarrollo'}"
+        self.canal: str | None = None                              # «MCP»: el servidor decide la muestra de evaluación por canal (S04)
         self.ultimo_trace: str | None = None                       # X-Trace-Id de la última petición (lo usa c6.py; nunca contenido)
 
     def pedir(self, metodo: str, ruta: str, *, params: dict | None = None, cuerpo: dict | None = None,
@@ -104,6 +105,8 @@ class Cliente:
                    "X-Trace-Id": trace}
             if idempotencia is not None:
                 cab["Idempotency-Key"] = idempotencia
+            if self.canal and metodo == "POST" and ruta == "/consulta":
+                cab["X-Kortex-Canal"] = self.canal             # solo el canal (metadato, no identidad); ni texto ni ids
             try:
                 r = self.http.request(metodo, base + ruta, params=params or None, json=cuerpo, headers=cab, timeout=TIMEOUT,
                                       allow_redirects=False)

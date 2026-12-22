@@ -120,6 +120,8 @@ class Contexto:
             else:
                 from .oficial.cliente import Cliente
                 self._c = Cliente()
+            if _activa("MCP_EVALUACION_CONSULTAS"):
+                self._c.canal = "MCP"                      # S04: el servidor decide la muestra de evaluación y la atribuye al canal
         return self._c
 
 

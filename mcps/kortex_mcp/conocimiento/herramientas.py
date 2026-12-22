@@ -94,6 +94,8 @@ class Contexto:
     def cliente(self) -> Cliente:
         if self._c is None:
             self._c = self.fabrica()
+            if _activa("MCP_EVALUACION_CONSULTAS"):
+                self._c.canal = "MCP"                      # S04: el servidor decide la muestra de evaluación y la atribuye al canal
         return self._c
 
 

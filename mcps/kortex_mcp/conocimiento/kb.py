@@ -40,7 +40,8 @@ from typing import Literal
 from . import ontologia
 
 HERRAMIENTAS = ("conocimiento", "kqe", "calidad", "see")
-INTERRUPTORES = ("MCP_CONOCIMIENTO", "MCP_CALIDAD", "MCP_KQE_DECISIONES", "MCP_CEE", "MCP_SEE", "MCP_OBSERVABILIDAD")
+INTERRUPTORES = ("MCP_CONOCIMIENTO", "MCP_CALIDAD", "MCP_KQE_DECISIONES", "MCP_CEE", "MCP_SEE", "MCP_OBSERVABILIDAD",
+                 "MCP_EVALUACION_CONSULTAS")
 GRUPO = {"conocimiento": "MCP_CONOCIMIENTO", "kqe": "MCP_CONOCIMIENTO", "calidad": "MCP_CALIDAD", "see": "MCP_SEE"}
 ACCION_CON_INTERRUPTOR = {("kqe", "decisiones"): "MCP_KQE_DECISIONES", ("calidad", "evaluacion"): "MCP_CEE",
                           ("see", "reanalisis"): "MCP_SEE"}
