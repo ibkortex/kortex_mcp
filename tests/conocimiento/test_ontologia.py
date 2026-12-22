@@ -211,6 +211,7 @@ def test_propuestas_analisis_estado_y_cancelar(srv, backend):
 # ---------------------------------------------------------------------- laboratorio
 def test_laboratorio_conjuntos_y_esperados(srv, backend, tmp_path):
     backend.respuestas[("POST", f"{OM}/conjuntos")] = _ok({"conjunto": {"id": CONJ}, "documentos": [{"ref": "R001"}]}, 201)
+    backend.respuestas[("GET", f"{OM}/biblioteca/documentos/DOC-0001")] = _ok({"doc": "DOC-0001", "ambito": "C-EJ:T-UNO"})
     texto, error = _llamar(srv, "laboratorio", accion="crear_conjunto", nombre="Cierres",
                            documentos=[{"ambito": "C-EJ:T-UNO", "doc": "DOC-0001", "usuario": "otro"}])
     assert not error and CONJ in texto
@@ -223,7 +224,8 @@ def test_laboratorio_conjuntos_y_esperados(srv, backend, tmp_path):
     f.write_text(json.dumps({"entidades": [{"nombre": "Control-M"}]}), encoding="utf-8")
     backend.respuestas[("POST", f"{OM}/conjuntos/{CONJ}/esperados")] = _ok({"version": 1, "estado": "REVISADO"}, 201)
     texto, _ = _llamar(srv, "laboratorio", accion="definir_esperados", conjunto=CONJ, fichero=str(f))
-    assert _cuerpo(backend.ultima) == {"esperados": {"entidades": [{"nombre": "Control-M"}]}} and "REVISADO" in texto
+    assert _cuerpo(backend.ultima) == {"esperados": {"entidades": [{"nombre": "Control-M"}]}, "origen": "PROPUESTA_IA",
+                                       "agente": "claude-mcp"} and "PROPUESTA_IA" in texto
     backend.respuestas[("GET", f"{OM}/conjuntos/{CONJ}/esperados")] = _ok({"actual": 1})
     _llamar(srv, "laboratorio", accion="esperados", conjunto=CONJ, version=1)
     assert dict(backend.ultima.url.params) == {"version": "1"}
@@ -239,8 +241,10 @@ def test_laboratorio_conjuntos_y_esperados(srv, backend, tmp_path):
 
 
 def test_laboratorio_experimento_estimar_ejecutar_y_consultar(srv, backend):
+    backend.respuestas[("POST", f"{OM}/experimentos")] = _ok({"experimento": {"id": EXP, "limite_origen": "AUTOMATICO"},
+                                                              "estimacion": {"usd": 1.2, "huella": "abcdef0123456789"}}, 201)
     texto, error = _llamar(srv, "laboratorio", accion="crear_experimento", conjunto=CONJ, modalidades=["A"])
-    assert error and "limite_usd" in texto and backend.peticiones == []
+    assert not error and "limite_usd" not in _cuerpo(backend.ultima) and "AUTOMATICO" in texto     # límite opcional (tope del servicio)
     texto, error = _llamar(srv, "laboratorio", accion="crear_experimento", conjunto=CONJ, modalidades=["Z"], limite_usd=3)
     assert error and "modalidades" in texto
     backend.respuestas[("POST", f"{OM}/experimentos")] = _ok({"experimento": {"id": EXP, "estado": "ESTIMADO"},
