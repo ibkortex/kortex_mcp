@@ -2,8 +2,14 @@
 20261209 (todo bajo KortexMCP/, VERSION.txt, mismas dependencias), la configuración de distribución dentro del paquete y el manifiesto
 SIN FIRMAR, con las instrucciones exactas para firmarlo con la clave KMS existente en el momento de publicar. NO firma ni publica nada.
 
-  python continuidad/tools/construir_puente.py --config continuidad/distribucion.local.json --kid <kid que firmará>
+  python continuidad/tools/construir_puente.py --canal <canal> --kid <kid que firmará>
          [--ref HEAD] [--fecha AAAAMMDD.HHMM] [--novedad "…"]… [--salida continuidad/_construccion]
+  python continuidad/tools/construir_puente.py --config <fichero.json> --kid <kid>        (configuración explícita, sin canal)
+
+Canal (22/12/2026): `--canal <nombre>` lee `continuidad/canales/<nombre>.local.json` (no versionado; plantilla
+`continuidad/distribucion.ejemplo.json`) y deja la salida en `<salida>/<nombre>/<versión>/`. Cada canal (p. ej. `dev` para la
+validación aislada, el del canal vigente para publicar) tiene su servicio, su login, su canal y su anillo, y su clave de firma: una
+versión construida para un canal no sirve en otro (la firma la hace la clave de SU canal; ver firmar_puente.py).
 
 Entrada (no versionada, la prepara quien publica; plantilla en continuidad/distribucion.ejemplo.json):
   {"distribucion": {…contenido de mcp/kortex_mcp/distribucion.json, ver kortex_mcp/distribucion.py…},
@@ -34,7 +40,7 @@ from kortex_mcp import distribucion as D  # noqa: E402
 
 ZIP_RAIZ = "KortexMCP/"
 # Lo que NO forma parte de la instalación (documentación del repositorio, herramientas y pruebas de construcción)
-EXCLUIR = re.compile(r"^(ORIGEN\.md|README\.md|distribucion\.[a-z]+\.json|tools/.*|pruebas/.*)$")
+EXCLUIR = re.compile(r"^(ORIGEN\.md|README\.md|distribucion\.[a-z.]+\.json|canales/.*|tools/.*|pruebas/.*)$")
 REQUISITOS_20261209 = {        # SHA-256 de los ficheros de dependencias instalados (continuidad/ORIGEN.md): sin cambios = sin pip
     "mcp/requirements-fijas.txt": "77b9ffab134a55460315a68da5380bde3597cacad49e02a344df053651db5738",
     "mcp/requirements-hashes.txt": "8b948814fd08dcd0d400ef1004ae87c37779a5da513c621f59a3bcc52b6b952e",
@@ -42,6 +48,8 @@ REQUISITOS_20261209 = {        # SHA-256 de los ficheros de dependencias instala
 }
 MARCADOR = re.compile(r"[<>]")                             # marcadores de plantilla: «<…>» o «<<…>>»
 MAX_MANIFIESTO = 4096
+CANAL = re.compile(r"^[a-z][a-z0-9-]{1,30}$")
+CANALES = RAIZ / "continuidad" / "canales"
 
 
 class Error(Exception):
@@ -129,8 +137,19 @@ def zip_reproducible(ficheros: dict[str, bytes], cuando: dt.datetime) -> bytes:
     return buf.getvalue()
 
 
+def config_de_canal(canal: str, canales: Path = CANALES) -> Path:
+    """continuidad/canales/<canal>.local.json (no versionado)."""
+    if not CANAL.match(str(canal or "")):
+        raise Error("--canal: minúsculas, dígitos y guiones (p. ej. dev)")
+    f = canales / f"{canal}.local.json"
+    if not f.is_file():
+        raise Error(f"no existe la configuración del canal «{canal}» ({f.name} en continuidad/canales/; plantilla: "
+                    "continuidad/distribucion.ejemplo.json)")
+    return f
+
+
 def construir(cfg: dict, kid: str, ref: str | None = "HEAD", fecha: str | None = None, novedades=(), salida: Path | None = None,
-              commit: str | None = None) -> dict:
+              commit: str | None = None, canal: str | None = None) -> dict:
     dist_json, dist, pub = comprobar_config(cfg, kid)
     if ref is not None:
         commit = git("rev-parse", ref)                # el código sale del commit, no del árbol: los cambios locales no entran
@@ -157,9 +176,10 @@ def construir(cfg: dict, kid: str, ref: str | None = "HEAD", fecha: str | None =
     if len(m_bytes) > MAX_MANIFIESTO:
         raise Error("el manifiesto supera 4096 B (KMS Sign RAW): acorta las novedades")
     out = {"version": version, "commit": commit, "zip": nombre, "zip_sha256": manifiesto["sha256"], "tamano": len(datos), "url": url,
-           "kid": kid, "manifiesto_sha256": hashlib.sha256(m_bytes).hexdigest(), "canal_del_paquete": dist.manifiesto}
+           "kid": kid, "manifiesto_sha256": hashlib.sha256(m_bytes).hexdigest(), "canal_del_paquete": dist.manifiesto,
+           "canal": canal, "entorno": dist.entorno}
     if salida is not None:
-        d = Path(salida) / version
+        d = Path(salida) / (canal or "") / version
         d.mkdir(parents=True, exist_ok=True)
         (d / nombre).write_bytes(datos)
         (d / "manifest.json").write_bytes(m_bytes)
@@ -173,11 +193,13 @@ def construir(cfg: dict, kid: str, ref: str | None = "HEAD", fecha: str | None =
 def instrucciones(o: dict, pub: dict) -> str:
     clave = pub.get("kms_clave") or "alias/<clave de firma del canal vigente>"
     s3 = (pub.get("s3_canal") or "s3://<bucket>/<prefijo>/").rstrip("/") + "/"
-    perfil = f" --profile {pub['perfil_aws']}" if pub.get("perfil_aws") else ""
+    perfil = (f" --profile {pub['perfil_aws']}" if pub.get("perfil_aws") else "") + (f" --region {pub['region_aws']}" if pub.get("region_aws") else "")
     cf = pub.get("cloudfront_distribucion") or "<id de la distribución>"
     return f"""# Firmar y publicar {o['version']} (NO ejecutar sin autorización expresa)
 
-Generado por `continuidad/tools/construir_puente.py` (commit `{o['commit']}`). Nada de esto se ha ejecutado.
+Generado por `continuidad/tools/construir_puente.py` (commit `{o['commit']}`, canal `{o.get('canal') or '—'}`, entorno
+`{o.get('entorno')}`). Nada de esto se ha ejecutado. La firma y su comprobación también las hace
+`continuidad/tools/firmar_puente.py --canal {o.get('canal') or '<canal>'} --version {o['version']} [--ejecutar]`.
 
 | Dato | Valor |
 |---|---|
@@ -215,7 +237,9 @@ ellas: su huella SPKI debe coincidir con la del kid `{o['kid']}` del anillo del 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--config", type=Path, default=RAIZ / "continuidad" / "distribucion.local.json")
+    ap.add_argument("--canal", default=None, help="canal: lee continuidad/canales/<canal>.local.json")
+    ap.add_argument("--config", type=Path, default=None, help="configuración explícita (por defecto, la del canal o "
+                    "continuidad/distribucion.local.json)")
     ap.add_argument("--kid", required=True, help="kid de la clave que firmará (activa en el anillo del paquete)")
     ap.add_argument("--ref", default="HEAD", help="commit del que sale el código (por defecto HEAD)")
     ap.add_argument("--arbol", action="store_true", help="SOLO pruebas locales: el código del árbol de trabajo, no de un commit")
@@ -224,8 +248,14 @@ def main(argv=None) -> int:
     ap.add_argument("--salida", type=Path, default=RAIZ / "continuidad" / "_construccion")
     a = ap.parse_args(argv)
     try:
-        cfg = json.loads(a.config.read_text(encoding="utf-8"))
-        o = construir(cfg, a.kid, None if a.arbol else a.ref, a.fecha, a.novedad, a.salida)
+        if a.config is not None:
+            fichero = a.config
+        elif a.canal:
+            fichero = config_de_canal(a.canal)
+        else:
+            fichero = RAIZ / "continuidad" / "distribucion.local.json"
+        cfg = json.loads(fichero.read_text(encoding="utf-8"))
+        o = construir(cfg, a.kid, None if a.arbol else a.ref, a.fecha, a.novedad, a.salida, canal=a.canal)
     except (Error, OSError, ValueError) as e:
         print(f"✗ {e}", file=sys.stderr)
         return 1

@@ -1,0 +1,83 @@
+# Historial de versiones
+
+Este repositorio tiene **dos clientes MCP con versiones independientes**, y ninguna de las dos es la release de la plataforma
+Kortex (fichero `VERSION`, cabecera `X-Kortex-Release`) ni la del contrato de la API (`knowledge-api/1`):
+
+| Cliente | Esquema de versión | Fuente |
+|---|---|---|
+| Paquete `kortex-mcp` (`mcps/kortex_mcp`) | semver propio | `mcps/kortex_mcp/version_cliente.py` |
+| MCP «kortex» instalado por los equipos (`continuidad/`) | `AAAAMMDD.HHMM-<commit12>` (fecha y hora UTC del commit) | `VERSION.txt` de la instalación |
+
+Las fechas y los commits salen del historial de git (`git log`, `git tag`). «Sin publicar» significa que existe en el repositorio
+pero no se ha distribuido a nadie.
+
+## Paquete `kortex-mcp`
+
+### Sin publicar (rama `feature/wu-mcp`)
+
+- Lista oficial de herramientas por cliente y perfil en `docs/herramientas.json`, generada desde el código
+  (`tools/herramientas.py`; una prueba falla si el fichero y el código no coinciden).
+- Manual de instalación (`docs/MANUAL_INSTALACION.md`) y guía de configuración (`docs/GUIA_CONFIGURACION.md`) en español para el
+  entorno oficial, con marcadores (`{{URL_CANAL}}`, `{{URL_WEB}}`, `{{URL_API}}`) en lugar de direcciones.
+- Este historial.
+
+### 0.2.0 — 2026-12-21 (`a373f2e`, integrado en `develop` por el PR #1)
+
+> No existe todavía la etiqueta `v0.2.0`: los ejemplos de instalación que la citan solo funcionarán cuando se cree.
+
+- Herramientas de conocimiento sobre `knowledge-api/1`: `perfil`, `consultar`, `ver_evidencia`, `estructura`, `dudas`,
+  `responder_duda` (en dos pasos, con código de confirmación y clave de idempotencia), `estado_documentos`, `estado_cargas`; y
+  `estado_sesion` siempre (`9f06054`, `cc72a56`).
+- Login oficial: SRP + TOTP con el cliente público `mcp-local`, sesión cifrada con DPAPI y fallo cerrado fuera de Windows; órdenes
+  `kortex-mcp login | logout | estado` y transporte HTTP local (`2d39ea5`, `cc72a56`).
+- Contrato y verificación del manifiesto de actualización firmado (ECDSA P-256), sin instalación automática: solo informa
+  (`37636b8`). La clave pública incluida es un marcador: mientras lo sea, no se ofrece ninguna actualización.
+- Tres versiones por separado: cliente MCP (0.2.0), release de la plataforma (1.0.0) y contrato (`2535458`, `3029cb3`, `2f5e380`).
+- Barrido de secretos e identificadores reales para el repositorio público, también sobre el historial a subir (`c458944`,
+  `be892d3`).
+- Documentación de custodia de la clave de firma, canal, rotación y compromiso, solo con marcadores (`926a914`).
+- Dependencias: `pycognito` (login) y `cryptography` (firma) (`0b494e2`).
+
+### 0.1.0 (metadatos) · etiqueta `v0.0.4` — 2026-10-23 (`5a06f54`)
+
+> La etiqueta `v.0.0.4` (con un punto de más) apunta al mismo commit; es un error de nombre, no otra versión.
+
+- Instalación con `uvx` desde la etiqueta del repositorio y ejecutable `kortex-mcp`.
+- Claves personales generadas en la web (Integraciones → Servidor MCP), que actúan en nombre de quien las crea.
+- `User-Agent` con la versión del paquete y URL por defecto `http://localhost:8080`.
+- Skill de Kortex para el plano de datos (`skills/kortex-skill/`).
+
+### Etiqueta `v0.0.3` — 2026-08-08 (`c01f4ef`)
+
+- La configuración (`KORTEX_API_URL`, `KORTEX_API_KEY`) se lee en cada llamada, no al importar el módulo.
+
+### Etiqueta `v0.0.2` — 2026-08-07 (`79fb1b9`)
+
+- `uv.lock` y `.gitignore`.
+
+### Etiqueta `v0.0.1` — 2026-08-07 (`afb0d8e`)
+
+- Primera versión: servidor MCP con `list_collections` y `retrieve` sobre el plano de datos, con clave de API.
+
+## MCP «kortex» instalado por los equipos (`continuidad/`)
+
+### Versión puente — sin construir ni publicar
+
+Evoluciona la línea instalada hacia el servicio oficial sin reinstalar (commits `1aaa400`, `8d4d188`, `5071231`, `c8f28c1`,
+`1661809`, `b53c0d0`, `c32d3de`; ver `continuidad/README.md`):
+
+- Servicio oficial `knowledge-api/1` y login oficial (SRP + TOTP, cliente `mcp-local`); las sesiones anteriores se reconocen, nunca
+  se envían al servicio oficial y se invalidan al hacer el login oficial.
+- Las 14 herramientas y los 2 prompts de siempre con los mismos nombres y parámetros, más las del servicio oficial; las que no
+  tienen equivalente responden `NO_DISPONIBLE_EN_SERVICIO_OFICIAL` con la alternativa. El perfil de administración no se ofrece.
+- Actualizaciones firmadas con anillo de claves por `kid` y canal dentro de la configuración firmada del paquete; se aplican también
+  en stdio; prueba de arranque y vuelta atrás automática; `volver-atras` manual.
+- Construcción reproducible y prueba de extremo a extremo local con servicio simulado.
+- En esta rama: construcción y firma por canal (`continuidad/tools/construir_puente.py --canal`, `firmar_puente.py`), instalación
+  de prueba aislada (`continuidad/pruebas/instalacion_aislada.py`), y `instalar.ps1` / `mcp/arrancar.ps1` reconocen el login
+  oficial (antes solo el de versiones anteriores, lo que impedía activar una instalación nueva).
+
+### 20261209.1344-8448f37b92af — última versión distribuida
+
+Importada tal cual en `9974bd0` (con los valores del entorno sustituidos por marcadores; huellas en `continuidad/ORIGEN.md`). Es la
+versión que tienen instalada los equipos y la que recibirá la versión puente por su canal firmado.
