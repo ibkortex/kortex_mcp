@@ -249,3 +249,37 @@ def test_cli_separacion_con_ejemplo(capsys):
     assert V.main(["separacion", "--prod", str(CONT / "canales" / "prod.ejemplo.json"), "--ejemplo"]) == 0
     assert "✓" in capsys.readouterr().out
     assert V.main(["separacion", "--prod", str(CONT / "canales" / "prod.ejemplo.json")]) == 1      # con marcadores no vale para publicar
+
+
+# ---------------------------------------------------------------------- fase previa al apply
+def _previa(prod):
+    prod["distribucion"]["login"]["cliente_id"] = "<sale del apply>"
+    prod["distribucion"]["anillo"]["claves"][0]["pem"] = "<PEM de PROD: sale del apply>"
+    prod["publicacion"]["s3_canal"] = "s3://kortex-prod-mcp-canal-<cuenta>/mcp/v2/"
+    prod["publicacion"]["cloudfront_distribucion"] = "<sale del apply>"
+    return prod
+
+
+def test_previa_admite_solo_lo_que_no_existe_hasta_el_apply(prod, dev):
+    res = V.separacion(_previa(prod), dev, previa=True)
+    assert _fallos(res) == []
+    pendientes = [t for ok, t in res if t.startswith("pendiente tras el apply")]
+    assert any("cliente mcp-local" in t for t in pendientes) and any("cliente de login distinto" in t for t in pendientes)
+    sin = V.separacion(_previa(prod), dev)                                         # sin --previa, los marcadores son un fallo
+    assert any("sin marcadores" in t for t in _fallos(sin))
+
+
+def test_previa_no_perdona_otros_marcadores_ni_la_reutilizacion_de_dev(prod, dev, k):
+    p = _previa(prod)
+    p["distribucion"]["login"]["pool_id"] = "<pool>"
+    assert any("sobran: distribucion.login.pool_id" in t for t in _fallos(V.separacion(p, dev, previa=True)))
+    p = _previa(prod)
+    p["distribucion"]["anillo"]["claves"][0]["pem"] = pem(k["dev"])                # la clave de DEV como clave de PROD
+    p["distribucion"]["anillo"]["claves"][0]["kid"] = "kortex-prod-mcp-1"
+    assert any("huella SPKI de DEV" in t for t in _fallos(V.separacion(p, dev, previa=True)))
+    p = _previa(prod)
+    p["publicacion"]["kms_clave"] = "alias/kortex-dev-mcp-firma"
+    assert any("alias KMS" in t for t in _fallos(V.separacion(p, dev, previa=True)))
+    p = _previa(prod)
+    p["distribucion"]["anillo"]["revocadas"] = []
+    assert any("revocados" in t or "revocadas" in t for t in _fallos(V.separacion(p, dev, previa=True)))

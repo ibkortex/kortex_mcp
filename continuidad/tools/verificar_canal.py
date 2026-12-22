@@ -4,7 +4,7 @@
                firma (kid y huella SPKI), pool y cliente de login, API, host del canal, bucket, alias KMS y distribución; y la clave de
                DEV figura como revocada en el anillo de PROD. Se ejecuta ANTES de construir y de firmar.
                  python continuidad/tools/verificar_canal.py separacion --prod continuidad/canales/prod.local.json
-                        [--dev continuidad/canales/dev.local.json] [--fase puente|oficial] [--ejemplo]
+                        [--dev continuidad/canales/dev.local.json] [--fase puente|oficial] [--ejemplo] [--previa]
   en-vivo      lo que sirve el canal DESPUÉS de que S00 lo publique (solo GET, sin autenticación, sin seguir redirecciones): manifiesto y
                firma con el anillo vigente de la configuración, host y ruta del paquete, huella y tamaño del ZIP, versión estrictamente
                posterior a la instalada, y que el paquete trae una configuración de distribución del MISMO entorno, API y canal.
@@ -66,12 +66,44 @@ def _g(cfg, *ruta):
     return cfg
 
 
-def separacion(prod: dict, dev: dict | None = None, fase: str = "puente", ejemplo: bool = False) -> list[tuple[bool, str]]:
-    """Lista de (ok, mensaje). Nada de lo que devuelve incluye valores secretos: solo nombres, hosts y huellas públicas."""
+# Lo único que NO existe hasta el apply del módulo mcp-canal y se admite como marcador en la fase previa (`previa=True`): la clave pública
+# de la clave KMS de PROD, el cliente público `mcp-local` del pool de PROD, la distribución CloudFront y el sufijo de cuenta del bucket.
+PENDIENTES_APPLY = (("distribucion", "login", "cliente_id"), ("publicacion", "cloudfront_distribucion"), ("publicacion", "s3_canal"))
+
+
+def _marcadores_fuera_de_lo_pendiente(prod: dict) -> list[str]:
+    """Rutas de los valores con marcador que NO son de lo pendiente del apply (la clave pública de PROD tampoco cuenta)."""
+    fuera = []
+
+    def rec(o, ruta):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                rec(v, ruta + (k,))
+        elif isinstance(o, list):
+            for i, v in enumerate(o):
+                if isinstance(v, dict) and "pem" in v and "prod" in str(v.get("kid", "")).lower():
+                    v = {k: x for k, x in v.items() if k != "pem"}
+                rec(v, ruta + (i,))
+        elif isinstance(o, str) and MARCADOR.search(o) and ruta not in PENDIENTES_APPLY and ruta[0] != "comentario":
+            fuera.append(".".join(str(x) for x in ruta))
+    rec(prod, ())
+    return fuera
+
+
+def separacion(prod: dict, dev: dict | None = None, fase: str = "puente", ejemplo: bool = False,
+               previa: bool = False) -> list[tuple[bool, str]]:
+    """Lista de (ok, mensaje). Nada de lo que devuelve incluye valores secretos: solo nombres, hosts y huellas públicas.
+
+    `previa`: antes del apply del módulo mcp-canal en PROD. Se comprueba todo lo que ya existe o se conoce (dominio, API, web, pool, alias,
+    clave de DEV revocada, nada de DEV reutilizado) y lo pendiente (clave pública de PROD, cliente mcp-local, distribución, bucket) se
+    anota como «pendiente tras el apply» en vez de darlo por bueno. Cualquier otro marcador es un fallo."""
     r: list[tuple[bool, str]] = []
 
     def chk(ok: bool, texto: str):
         r.append((bool(ok), texto))
+
+    def pendiente(valor) -> bool:
+        return previa and bool(MARCADOR.search(str(valor or "")))
 
     if fase not in ESTADOS_FASE:
         raise ValueError(f"fase debe ser {' o '.join(ESTADOS_FASE)}")
@@ -81,6 +113,11 @@ def separacion(prod: dict, dev: dict | None = None, fase: str = "puente", ejempl
     texto = json.dumps(prod, ensure_ascii=False)
     if ejemplo:
         chk(bool(MARCADOR.search(texto)), "la plantilla pública lleva marcadores (ningún valor real en el repositorio)")
+    elif previa:
+        fuera = _marcadores_fuera_de_lo_pendiente(prod)
+        chk(not fuera, "sin marcadores salvo lo que solo existe tras el apply" + (f" (sobran: {', '.join(fuera)})" if fuera else ""))
+        r.append((True, "pendiente tras el apply: clave pública de PROD, cliente mcp-local, distribución CloudFront y bucket (se rellenan con las salidas de mcp-canal; "
+                        "entonces se repite sin --previa)"))
     else:
         chk(not MARCADOR.search(texto), "sin marcadores «<…>» (configuración completa)")
         try:
@@ -126,6 +163,9 @@ def separacion(prod: dict, dev: dict | None = None, fase: str = "puente", ejempl
                              ("bucket", _bucket(pub.get("s3_canal")), _bucket(pubd.get("s3_canal"))),
                              ("alias KMS", pub.get("kms_clave"), pubd.get("kms_clave")),
                              ("distribución CloudFront", pub.get("cloudfront_distribucion"), pubd.get("cloudfront_distribucion"))):
+            if pendiente(a):
+                r.append((True, f"pendiente tras el apply: {nombre} distinto del de DEV"))
+                continue
             chk(bool(a) and a != b, f"{nombre} distinto del de DEV")
     return r
 
@@ -214,6 +254,7 @@ def main(argv=None) -> int:
     s.add_argument("--dev", type=Path, default=None)
     s.add_argument("--fase", choices=ESTADOS_FASE, default="puente")
     s.add_argument("--ejemplo", action="store_true")
+    s.add_argument("--previa", action="store_true", help="antes del apply: admite marcadores solo en lo que no existe hasta entonces")
     v = sub.add_parser("en-vivo")
     v.add_argument("--prod", type=Path, required=True)
     v.add_argument("--instalada", required=True)
@@ -222,7 +263,7 @@ def main(argv=None) -> int:
         prod = json.loads(a.prod.read_text(encoding="utf-8"))
         if a.cmd == "separacion":
             dev = json.loads(a.dev.read_text(encoding="utf-8")) if a.dev else None
-            return _imprimir(separacion(prod, dev, a.fase, a.ejemplo))
+            return _imprimir(separacion(prod, dev, a.fase, a.ejemplo, a.previa))
         return _imprimir(en_vivo(D.validar(prod["distribucion"]), a.instalada))
     except (OSError, ValueError, D.Invalida) as e:
         print(f"✗ {e}", file=sys.stderr)
