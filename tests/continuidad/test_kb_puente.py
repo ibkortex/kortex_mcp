@@ -126,10 +126,17 @@ def test_el_entorno_prod_de_la_distribucion_firmada_bloquea_la_experimentacion(i
 
 
 def test_c6_por_la_puente(instalacion, monkeypatch):
+    import jsonschema
+    esquema = json.loads((RAIZ / "tests" / "datos" / "c6-v1.schema.json").read_text(encoding="utf-8"))
     monkeypatch.setenv("KORTEX_FEATURE_MCP_OBSERVABILIDAD", "1")
-    llamar, http = _servidor(instalacion, {("POST", API + "/knowledge/v1/consulta"): Resp(200, {"respuesta": {"texto": "DATO-PRIVADO"}})})
+    llamar, http = _servidor(instalacion, {("POST", API + "/knowledge/v1/consulta"): Resp(200, {"respuesta": {"texto": "DATO-PRIVADO"}}),
+                                           ("GET", API + "/knowledge/v1/dudas"): Resp(200, {"dudas": []})})
     assert not llamar("consultar", pregunta="pregunta privada")[1]
+    assert not llamar("dudas")[1]                                  # gestión: no emite
     f = instalacion.kortex / "observabilidad" / "mcp-c6.jsonl"
     (r,) = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()]
-    assert set(c6.CAMPOS) <= set(r) and r["clase_calidad"] == "RESPUESTA_KORTEX" and r["componente"] == "kortex-mcp-instalado"
-    assert r["respuesta_externa"] == "NO_OBSERVABLE" and "PRIVADO" not in f.read_text(encoding="utf-8").upper().replace("PRIVADA", "")
+    jsonschema.Draft202012Validator(esquema).validate(r)
+    assert r["motor"] == "kortex-mcp-instalado" and r["etapa"] == "RESPUESTA_MCP" and r["canal"] == "MCP" and r["entorno"] == "prueba"
+    assert r["tipo_consulta"] == "CONSULTAR" and r["trace_id"] == [p for p in http.peticiones if p[1].endswith("/consulta")][-1][2]["headers"]["X-Trace-Id"]
+    texto = f.read_text(encoding="utf-8")
+    assert "PRIVADO" not in texto.upper().replace("PRIVADA", "") and "pregunta" not in texto

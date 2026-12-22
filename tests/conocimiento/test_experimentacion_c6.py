@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -101,7 +102,15 @@ def test_las_herramientas_siguen_listadas_con_la_experimentacion_apagada(srv, mo
     assert set(O.HERRAMIENTAS) <= {t.name for t in asyncio.run(srv.list_tools())}
 
 
-# ---------------------------------------------------------------------- C6
+# ---------------------------------------------------------------------- C6 (kortex-obs/1 de S04: esquema cerrado)
+ESQUEMA = json.loads((Path(__file__).resolve().parents[1] / "datos" / "c6-v1.schema.json").read_text(encoding="utf-8"))
+
+
+def _valido(r: dict):
+    import jsonschema
+    jsonschema.Draft202012Validator(ESQUEMA).validate(r)
+
+
 def _registros(home):
     f = home / "kortex" / "observabilidad" / "mcp-c6.jsonl"
     return [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()] if f.exists() else []
@@ -109,26 +118,27 @@ def _registros(home):
 
 def test_c6_apagado_no_escribe_nada(srv, backend, home, monkeypatch):
     monkeypatch.delenv("KORTEX_FEATURE_MCP_OBSERVABILIDAD", raising=False)
-    backend.respuestas[("GET", f"{K}/me")] = _ok({"usuario": "sub-prueba", "ambitos": []})
-    assert not _llamar(srv, "perfil")[1]
+    backend.respuestas[("POST", f"{K}/consulta")] = _ok({"respuesta": {"texto": "x"}, "contexto": {"afirmaciones": []}})
+    assert not _llamar(srv, "consultar", pregunta="algo")[1]
     assert not (home / "kortex" / "observabilidad").exists()
 
 
-def test_c6_registro_por_llamada_con_el_diccionario_completo(srv, backend, home, monkeypatch):
+def test_c6_registro_valido_contra_el_esquema_de_s04_y_sin_contenido(srv, backend, home, monkeypatch):
     monkeypatch.setenv("KORTEX_FEATURE_MCP_OBSERVABILIDAD", "1")
     backend.respuestas[("POST", f"{K}/consulta")] = _ok({"respuesta": {"texto": "SECRETO-DE-NEGOCIO [doc_1 s-0001]"}, "contexto": {"afirmaciones": []}})
     assert not _llamar(srv, "consultar", pregunta="¿Cuál es la clave SECRETA de la integración?")[1]
     (r,) = _registros(home)
-    assert set(c6.CAMPOS) <= set(r) and r["esquema"] == "kortex-c6/1"
-    assert r["etapa"] == "RESPUESTA_MCP" and r["clase_calidad"] == "RESPUESTA_KORTEX" and r["respuesta_externa"] == "NO_OBSERVABLE"
-    assert r["resultado"] == "OK" and r["tipo_evaluacion"] == "determinista" and r["duracion_ms"] >= 0
+    _valido(r)
+    assert r["formato"] == "kortex-obs/1" and r["etapa"] == "RESPUESTA_MCP" and r["canal"] == "MCP" and r["tipo_consulta"] == "CONSULTAR"
+    assert r["resultado"] == "OK" and r["tipo_evaluacion"] == "determinista" and r["muestra"] == "TELEMETRIA" and r["duracion_ms"] >= 0
     assert r["trace_id"] == backend.peticiones[-1].headers["X-Trace-Id"]            # se une con el registro del servidor
-    # lo que el MCP no puede conocer queda sin rellenar
-    for campo in ("contrato", "equipo", "doc_id", "carga_id", "kb_version", "llamadas_modelo", "tokens_in", "tokens_out", "coste_usd"):
+    assert r["causa"] == {"grado": "no_determinada", "clase": "NO_DETERMINADA"} and r["evidencias_ref"] == []
+    # lo que el MCP no puede conocer queda sin rellenar (y llamadas_modelo ausente: no se afirma «0 llamadas»)
+    for campo in ("contrato", "equipo", "doc_id", "carga_id", "ontologia", "semantica", "kb_version", "tokens_in", "tokens_out", "coste_usd"):
         assert r[campo] is None, campo
-    # nada de contenido: ni la pregunta ni la respuesta
+    assert "llamadas_modelo" not in r
     crudo = (home / "kortex" / "observabilidad" / "mcp-c6.jsonl").read_text(encoding="utf-8")
-    assert "SECRET" not in crudo and "clave" not in crudo.lower().replace("claves", "")
+    assert "SECRET" not in crudo and "clave" not in crudo.lower() and "integraci" not in crudo.lower()
 
 
 def test_c6_tres_clases_separadas(srv, backend, home, monkeypatch):
@@ -137,40 +147,53 @@ def test_c6_tres_clases_separadas(srv, backend, home, monkeypatch):
     backend.respuestas[("GET", f"{K}/dudas")] = _ok({"dudas": []})
     backend.respuestas[("POST", f"{K}/consulta")] = _ok({"respuesta": {"texto": "", "abstencion": True, "motivo_abstencion": "SIN_COBERTURA"}})
     _llamar(srv, "ver_evidencia", documento="doc_abc123")
-    _llamar(srv, "dudas")
+    _llamar(srv, "dudas")                                    # gestión: ni conocimiento recuperado ni respuesta: no emite
     _llamar(srv, "consultar", pregunta="algo")
-    por = {r["herramienta"]: r for r in _registros(home)}
-    assert por["ver_evidencia"]["clase_calidad"] == "CONOCIMIENTO_RECUPERADO" and por["ver_evidencia"]["etapa"] == "RECUPERACION"
-    assert por["dudas"]["clase_calidad"] == "NO_APLICA"
-    assert por["consultar"]["clase_calidad"] == "RESPUESTA_KORTEX" and por["consultar"]["resultado"] == "ABSTENCION"
-    assert all(r["respuesta_externa"] == "NO_OBSERVABLE" for r in por.values())
+    regs = _registros(home)
+    assert [(r["etapa"], r["tipo_consulta"], r["resultado"]) for r in regs] == [
+        ("RECUPERACION", "VER_EVIDENCIA", "OK"), ("RESPUESTA_MCP", "CONSULTAR", "ABSTENCION")]
+    for r in regs:
+        _valido(r)
+    assert c6.clase_calidad("ver_evidencia") == "CONOCIMIENTO_RECUPERADO" and c6.clase_calidad("consultar") == "RESPUESTA_KORTEX"
+    assert c6.clase_calidad("dudas") == "NO_APLICA"
+    # la respuesta externa no se registra ni se atribuye: ninguna herramienta la produce
     assert "RESPUESTA_EXTERNA_NO_OBSERVABLE" in c6.CLASES_CALIDAD
-    assert not any(r["clase_calidad"] == "RESPUESTA_EXTERNA_NO_OBSERVABLE" for r in por.values())   # nunca se atribuye una
+    assert all(c6.clase_calidad(h) != "RESPUESTA_EXTERNA_NO_OBSERVABLE" for h in list(c6.SERVICIO) + ["dudas", "x"])
+    assert "EXTERNA" not in json.dumps(regs)
 
 
-def test_c6_error_con_causa_y_sin_texto_del_error(srv, backend, home, monkeypatch):
+def test_c6_error_con_codigo_estable_y_sin_texto_del_error(srv, backend, home, monkeypatch):
     monkeypatch.setenv("KORTEX_FEATURE_MCP_OBSERVABILIDAD", "1")
-    backend.respuestas[("GET", f"{K}/dudas")] = httpx.Response(403, json={"error": "NO_AUTORIZADO", "mensaje": "texto interno", "trace_id": "t"})
-    assert _llamar(srv, "dudas")[1]
-    (r,) = _registros(home)
-    assert r["resultado"] == "ERROR" and r["error_tipo"] == "ErrorKortex" and r["causa"] == "acreditada"
-    assert "texto interno" not in json.dumps(r)
+    backend.respuestas[("GET", f"{K}/documentos/doc_abc123/segmentos")] = httpx.Response(
+        403, json={"error": "NO_AUTORIZADO", "mensaje": "texto interno", "trace_id": "t"})
+    backend.respuestas[("GET", f"{K}/documentos/doc_otro123/segmentos")] = httpx.Response(
+        503, json={"error": "NO_DISPONIBLE", "mensaje": "otro texto", "trace_id": "t"})
+    assert _llamar(srv, "ver_evidencia", documento="doc_abc123")[1] and _llamar(srv, "ver_evidencia", documento="doc_otro123")[1]
+    a, b = _registros(home)
+    for r in (a, b):
+        _valido(r)
+        assert r["resultado"] == "ERROR" and "texto" not in json.dumps(r)
+    assert a["error_tipo"] == "NO_AUTORIZADO" and a["causa"] == {"grado": "no_determinada", "clase": "NO_DETERMINADA"}
+    assert b["causa"] == {"grado": "probable", "clase": "FALLO_TECNICO"}                 # un fallo técnico del servicio es «probable»
 
 
-def test_c6_la_accion_se_registra_pero_no_los_argumentos(srv, backend, home, monkeypatch):
+def test_c6_la_accion_forma_parte_del_tipo_pero_no_los_argumentos(cliente, backend, home, monkeypatch):
     monkeypatch.setenv("KORTEX_FEATURE_MCP_OBSERVABILIDAD", "1")
-    backend.respuestas[("GET", f"{OM}/activos")] = _ok({"publicada": {}})
-    _llamar(srv, "catalogos", accion="activos")
+    monkeypatch.setenv("KORTEX_FEATURE_MCP_CONOCIMIENTO", "1")
+    backend.respuestas[("GET", "/kb/v1/entidades")] = _ok({"elementos": []})
+    s = server.crear_servidor(True, fabrica=lambda: cliente)
+    _llamar(s, "conocimiento", accion="entidades", texto="SECRETO")
     (r,) = _registros(home)
-    assert r["herramienta"] == "catalogos" and r["accion"] == "activos"
+    _valido(r)
+    assert r["etapa"] == "RECUPERACION" and r["tipo_consulta"] == "CONOCIMIENTO_ENTIDADES" and "SECRETO" not in json.dumps(r)
 
 
 def test_c6_una_averia_del_registro_no_rompe_la_herramienta(srv, backend, home, monkeypatch):
     monkeypatch.setenv("KORTEX_FEATURE_MCP_OBSERVABILIDAD", "1")
     (home / "kortex").mkdir(parents=True, exist_ok=True)
     (home / "kortex" / "observabilidad").write_text("soy un fichero, no una carpeta", encoding="utf-8")
-    backend.respuestas[("GET", f"{K}/dudas")] = _ok({"dudas": []})
-    assert not _llamar(srv, "dudas")[1]
+    backend.respuestas[("POST", f"{K}/consulta")] = _ok({"respuesta": {"texto": "x"}, "contexto": {"afirmaciones": []}})
+    assert not _llamar(srv, "consultar", pregunta="algo")[1]
 
 
 def test_c6_rotacion(tmp_path):
@@ -189,5 +212,13 @@ def test_c6_data_plane_tambien_se_mide(home, monkeypatch):
     srv = server.crear_servidor(True)
     _llamar(srv, "retrieve", query="algo")            # sin red real: falla, y se registra como ERROR de recuperación
     regs = _registros(home)
-    assert regs and regs[0]["herramienta"] == "retrieve" and regs[0]["clase_calidad"] == "CONOCIMIENTO_RECUPERADO"
-    assert regs[0]["etapa"] == "RECUPERACION"
+    assert regs and regs[0]["tipo_consulta"] == "RETRIEVE" and regs[0]["etapa"] == "RECUPERACION" and regs[0]["resultado"] == "ERROR"
+    _valido(regs[0])
+
+
+@pytest.mark.parametrize("texto,esperado", [("Kortex no responde a esta pregunta: x", "ABSTENCION"),
+                                            ("NO_DISPONIBLE_EN_SERVICIO_OFICIAL: …", "OMITIDO"),
+                                            ("La acción «x» de «kqe» no está activada en este equipo (…)", "OMITIDO"),
+                                            ("Previsualización (no se ha enviado nada)", "OMITIDO"), ("respuesta normal", "OK")])
+def test_c6_resultado_de_lo_devuelto(texto, esperado):
+    assert c6.resultado_de(texto) == esperado and esperado in c6.RESULTADOS

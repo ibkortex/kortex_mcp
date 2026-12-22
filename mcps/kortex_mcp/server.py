@@ -173,7 +173,8 @@ def crear_servidor(conocimiento=None, fabrica=None) -> MCPServer:
     escritor = c6.Escritor(lambda: _config_conocimiento.base())
     activo = lambda: herramientas._activa("MCP_OBSERVABILIDAD")        # noqa: E731 — OBS-C6, apagado por defecto
     for f in (list_collections, retrieve):
-        srv.tool()(c6.medir(f, escritor=escritor, version=_release.version_cliente, activo=activo))
+        srv.tool()(c6.medir(f, escritor=escritor, version=_release.version_cliente, entorno=_config_conocimiento.entorno_nombre,
+                            activo=activo))
     herramientas.registrar_estado(srv)
     if conocimiento:
         herramientas.registrar(srv, fabrica)

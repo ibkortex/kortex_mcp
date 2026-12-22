@@ -11,6 +11,30 @@ Kortex (fichero `VERSION`, cabecera `X-Kortex-Release`) ni la del contrato de la
 Las fechas y los commits salen del historial de git (`git log`, `git tag`). «Sin publicar» significa que existe en el repositorio
 pero no se ha distribuido a nadie.
 
+## Programa de evolución (rama `evo/s07-mcp-agentcore`, S07) — afecta a los dos clientes, sin publicar
+
+Todo es **aditivo y entra apagado** (C8). Con todo apagado, las dos listas de herramientas son exactamente las de R0
+(`tests/test_compatibilidad_s07.py`). Los módulos `kb.py`, `c6.py` y `ontologia.py` son idénticos en los dos clientes.
+
+| Capacidad | Interruptor (`KORTEX_FEATURE_<X>`; variable de entorno, `funciones` de `config.json` o de la distribución firmada) | Vuelta atrás |
+|---|---|---|
+| Herramientas `conocimiento` (entidades, afirmaciones, grafo, publicaciones, versiones de documento) y `kqe` (estado, hallazgos, correcciones, ejecuciones) | `MCP_CONOCIMIENTO` | quitar el interruptor: las herramientas desaparecen de la lista |
+| `kqe` · `decisiones` (C3, S02: `GET /knowledge/v1/kqe/decisiones`) | `MCP_KQE_DECISIONES` | quitarlo: responde «no activada» sin red |
+| Herramienta `calidad` (métricas, diagnóstico, errores, gasto) | `MCP_CALIDAD` | ídem |
+| `calidad` · `evaluacion` (CEE, S04; hoy 501) | `MCP_CEE` | ídem |
+| Herramienta `see` (impacto en solo lectura; reanálisis en dos pasos con límite de coste, S03; hoy 501) | `MCP_SEE` | ídem |
+| Registro C6 `kortex-obs/1` por llamada (conocimiento recuperado y respuestas de Kortex; sin contenido) en `~/.kortex/observabilidad/mcp-c6.jsonl` | `MCP_OBSERVABILIDAD` | quitarlo: deja de escribir (el fichero se puede borrar) |
+
+- **Validación conceptual solo en DEV**: con `KORTEX_EXPERIMENTACION_CONCEPTUAL=0` (o en el entorno `prod` sin la variable) `laboratorio`,
+  el análisis conceptual de `propuestas` y `publicacion` con experimento responden `EXPERIMENTACION_DESACTIVADA` sin tocar la red. El
+  servidor lo bloquea además en su API, colas y permisos.
+- Calidad (C6): el MCP distingue el conocimiento recuperado (etapa `RECUPERACION`) de la respuesta generada por Kortex (`RESPUESTA_MCP`);
+  la respuesta que redacta un asistente externo con datos de Kortex no es observable y no se registra ni se evalúa.
+- Línea instalada: `distribucion.json` admite `funciones` (opcional) dentro del paquete firmado; sin ellas nada cambia.
+- Canal oficial de PROD (preparado, no publicado): `docs/CANAL_PROD.md`, `continuidad/canales/prod.ejemplo.json` y
+  `continuidad/tools/verificar_canal.py` (separación DEV/PROD y verificación del canal en vivo).
+- La versión del paquete (`version_cliente.py`) no se cambia aquí: la fija quien publique.
+
 ## Paquete `kortex-mcp`
 
 ### Sin publicar (rama `feature/wu-mcp`)

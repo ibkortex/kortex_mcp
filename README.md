@@ -21,6 +21,14 @@ tags follow the client version (`v0.2.0`), created when the package is published
 The MCP that the teams already have installed (the «kortex» line with signed automatic updates) keeps its own version scheme
 (`AAAAMMDD.HHMM-<commit>`); its continuity line lives in [`continuidad/`](continuidad/).
 
+## Evolution switches (off by default)
+
+New tools and the C6 record are behind `KORTEX_FEATURE_<NAME>` switches (environment variable, or the `funciones` list of
+`~/.kortex/config.json`): `MCP_CONOCIMIENTO` (tools `conocimiento` and `kqe`), `MCP_KQE_DECISIONES`, `MCP_CALIDAD` (tool `calidad`),
+`MCP_CEE`, `MCP_SEE` (tool `see`) and `MCP_OBSERVABILIDAD` (local C6 log without content). With all of them off the tool list is the one
+of the previous release. Conceptual validation (`laboratorio`, AI conceptual analysis) is rejected when
+`KORTEX_EXPERIMENTACION_CONCEPTUAL=0`, and by default in the `prod` environment. Details: `CHANGELOG.md`, `docs/herramientas.json`.
+
 ## Prerequisites
 
 - Python 3.11+

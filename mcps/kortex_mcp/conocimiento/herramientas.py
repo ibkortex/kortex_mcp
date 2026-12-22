@@ -133,7 +133,7 @@ def registrar(srv: MCPServer, fabrica=None) -> MCPServer:
     def herramienta(anot=LECTURA):
         def deco(f):
             g = c6.medir(f, escritor=escritor, trace=lambda: getattr(c._c, "ultimo_trace", None), version=release.version_cliente,
-                         activo=lambda: _activa("MCP_OBSERVABILIDAD"))         # OBS-C6: sin interruptor no hace nada
+                         entorno=config.entorno_nombre, activo=lambda: _activa("MCP_OBSERVABILIDAD"))   # OBS-C6: apagado = nada
             return srv.tool(name=f.__name__, description=(f.__doc__ or "").strip(), annotations=anot,
                             structured_output=False)(_seguro(g))
         return deco

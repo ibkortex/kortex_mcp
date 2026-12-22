@@ -160,7 +160,7 @@ def crear(perfil: str = "consulta", fabrica=None) -> MCPServer:
         def deco(f):
             g = c6.medir(f, escritor=escritor, trace=lambda: getattr(c._c, "ultimo_trace", None), componente="kortex-mcp-instalado",
                          version=lambda: __import__("importlib").import_module(f"{__package__}.actualizacion").local(),
-                         activo=lambda: _activa("MCP_OBSERVABILIDAD"))          # OBS-C6: sin interruptor no hace nada
+                         entorno=_entorno, activo=lambda: _activa("MCP_OBSERVABILIDAD"))     # OBS-C6: apagado = nada
             return srv.tool(name=nombre or f.__name__, description=(f.__doc__ or "").strip(), annotations=anot,
                             structured_output=False)(_seguro(g))
         return deco
