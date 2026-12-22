@@ -93,6 +93,7 @@ class Cliente:
         self._transporte = transporte
         self.dormir = dormir
         self.user_agent = user_agent or f"{release.COMPONENTE}/{release.version_cliente()}"
+        self.canal: str | None = None                              # «MCP»: el servidor decide la muestra de evaluación por canal (S04)
         self.ultimo_trace: str | None = None                       # X-Trace-Id de la última petición (lo usa c6.py; nunca contenido)
 
     # ------------------------------------------------------------------ HTTP
@@ -116,6 +117,8 @@ class Cliente:
                        "Accept": "application/json", "User-Agent": self.user_agent, "X-Trace-Id": trace}
                 if idempotencia is not None:
                     cab["Idempotency-Key"] = idempotencia
+                if self.canal and metodo == "POST" and ruta == "/consulta":
+                    cab["X-Kortex-Canal"] = self.canal             # solo el canal (metadato, no identidad); ni texto ni ids
                 try:
                     r = http.request(metodo, ruta, params=params or None, json=cuerpo, headers=cab)
                     release.anotar_servidor(r.headers.get(release.CABECERA))     # release en servicio (X-Kortex-Release)

@@ -9,7 +9,8 @@
    "KORTEX_FEATURE_MCP_KQE_DECISIONES",
    "KORTEX_FEATURE_MCP_CEE",
    "KORTEX_FEATURE_MCP_SEE",
-   "KORTEX_FEATURE_MCP_OBSERVABILIDAD"
+   "KORTEX_FEATURE_MCP_OBSERVABILIDAD",
+   "KORTEX_FEATURE_MCP_EVALUACION_CONSULTAS"
   ],
   "validacion_conceptual": "KORTEX_EXPERIMENTACION_CONCEPTUAL=0 rechaza laboratorio, el análisis conceptual y la publicación con experimento; en el entorno prod sin la variable también se rechaza",
   "observabilidad": "KORTEX_FEATURE_MCP_OBSERVABILIDAD escribe un registro C6 local por llamada, sin contenido"
@@ -555,7 +556,7 @@
       },
       {
        "nombre": "laboratorio",
-       "descripcion": "Laboratorio conceptual AISLADO (el motor real en ámbitos de prueba que no ven la consulta, la web ni los demás; nunca toca la KB operativa): conjuntos documentales desde una selección comprobada documento a documento, referencias esperadas (lo que propones tú queda PROPUESTA_IA; solo la revisión de la persona las marca REVISADA), experimentos A/B entre versiones conceptuales con estimación previa, seguimiento por id y estado por etapas, resultados con KPIs (contra referencias revisadas o propuestas, por separado), diferencias REF/CAND, evidencias, repetir, limpiar los datos de prueba y cancelar.",
+       "descripcion": "Validación conceptual AISLADA, antes «laboratorio» (el motor real en ámbitos de prueba que no ven la consulta, la web ni los demás; nunca toca la KB operativa): conjuntos documentales desde una selección comprobada documento a documento, referencias esperadas (lo que propones tú queda PROPUESTA_IA; solo la revisión de la persona las marca REVISADA), experimentos A/B entre versiones conceptuales con estimación previa, seguimiento por id y estado por etapas, resultados con KPIs (contra referencias revisadas o propuestas, por separado), diferencias REF/CAND, evidencias, repetir, limpiar los datos de prueba y cancelar.",
        "parametros": [
         {
          "nombre": "accion",
@@ -1724,7 +1725,7 @@
       },
       {
        "nombre": "laboratorio",
-       "descripcion": "Laboratorio conceptual AISLADO (el motor real en ámbitos de prueba que no ven la consulta, la web ni los demás; nunca toca la KB operativa): conjuntos documentales desde una selección comprobada documento a documento, referencias esperadas (lo que propones tú queda PROPUESTA_IA; solo la revisión de la persona las marca REVISADA), experimentos A/B entre versiones conceptuales con estimación previa, seguimiento por id y estado por etapas, resultados con KPIs (contra referencias revisadas o propuestas, por separado), diferencias REF/CAND, evidencias, repetir, limpiar los datos de prueba y cancelar.",
+       "descripcion": "Validación conceptual AISLADA, antes «laboratorio» (el motor real en ámbitos de prueba que no ven la consulta, la web ni los demás; nunca toca la KB operativa): conjuntos documentales desde una selección comprobada documento a documento, referencias esperadas (lo que propones tú queda PROPUESTA_IA; solo la revisión de la persona las marca REVISADA), experimentos A/B entre versiones conceptuales con estimación previa, seguimiento por id y estado por etapas, resultados con KPIs (contra referencias revisadas o propuestas, por separado), diferencias REF/CAND, evidencias, repetir, limpiar los datos de prueba y cancelar.",
        "parametros": [
         {
          "nombre": "accion",

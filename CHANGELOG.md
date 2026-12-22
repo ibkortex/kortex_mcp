@@ -25,9 +25,16 @@ Todo es **aditivo y entra apagado** (C8). Con todo apagado, las dos listas de he
 | Herramienta `see` (impacto en solo lectura; reanálisis en dos pasos con límite de coste, S03; hoy 501) | `MCP_SEE` | ídem |
 | Registro C6 `kortex-obs/1` por llamada (conocimiento recuperado y respuestas de Kortex; sin contenido) en `~/.kortex/observabilidad/mcp-c6.jsonl` | `MCP_OBSERVABILIDAD` | quitarlo: deja de escribir (el fichero se puede borrar) |
 
-- **Validación conceptual solo en DEV**: con `KORTEX_EXPERIMENTACION_CONCEPTUAL=0` (o en el entorno `prod` sin la variable) `laboratorio`,
-  el análisis conceptual de `propuestas` y `publicacion` con experimento responden `EXPERIMENTACION_DESACTIVADA` sin tocar la red. El
-  servidor lo bloquea además en su API, colas y permisos.
+- **Validación conceptual solo en DEV** («Laboratorio» pasa a llamarse así en textos y descripciones; la herramienta sigue siendo
+  `laboratorio`, sin alias). Con `KORTEX_EXPERIMENTACION_CONCEPTUAL=0`, en el entorno `prod` sin la variable, o si
+  `GET /kb/v1/ontologia/validacion-conceptual` (S06) dice que está apagada, las acciones que crean o lanzan experimentación
+  (`crear_conjunto`, `anadir_documentos`, `retirar_documentos`, `definir_esperados`, `incorporar_esperados`, `proponer_esperados_ia`,
+  `revisar_esperados`, `crear_experimento`, `ejecutar`, `repetir`) responden `EXPERIMENTACION_DESACTIVADA` sin escribir nada. Siguen
+  disponibles, como en el servidor: lo ya registrado, los KPIs, cancelar y limpiar, la biblioteca, las propuestas y el análisis
+  conceptual. El servidor lo bloquea además en su API, colas y permisos; si la consulta de estado falla, el cliente no bloquea.
+- `MCP_EVALUACION_CONSULTAS`: `consultar` envía la cabecera `X-Kortex-Canal: MCP` (solo el nombre del canal) para que el servidor
+  atribuya la consulta al canal al decidir la muestra de evaluación (S04). El MCP no envía texto de evaluación: el servidor ya tiene
+  pregunta, pasajes y respuesta.
 - Calidad (C6): el MCP distingue el conocimiento recuperado (etapa `RECUPERACION`) de la respuesta generada por Kortex (`RESPUESTA_MCP`);
   la respuesta que redacta un asistente externo con datos de Kortex no es observable y no se registra ni se evalúa.
 - Línea instalada: `distribucion.json` admite `funciones` (opcional) dentro del paquete firmado; sin ellas nada cambia.

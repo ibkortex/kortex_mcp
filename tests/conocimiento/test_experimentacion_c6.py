@@ -42,13 +42,23 @@ def _datos(backend):
     return [r for r in backend.peticiones if not r.url.path.endswith(("/ambitos/nombres", "/knowledge/v1/me"))]
 
 
-EXPERIMENTALES = [
-    ("laboratorio", {"accion": "conjuntos"}), ("laboratorio", {"accion": "kpis"}),
+EXPERIMENTALES = [                       # lo que crea o lanza validación conceptual
+    ("laboratorio", {"accion": "crear_conjunto", "nombre": "x", "documentos": []}),
     ("laboratorio", {"accion": "crear_experimento", "conjunto": "CONJ-0123456789ab"}),
-    ("laboratorio", {"accion": "ejecutar", "experimento": EXP}), ("laboratorio", {"accion": "resultados", "experimento": EXP}),
-    ("propuestas", {"accion": "analizar", "documentos": ["doc_abc123"], "catalogos": ["ontologia"], "limite_usd": 1}),
-    ("propuestas", {"accion": "analisis"}), ("propuestas", {"accion": "cancelar_analisis", "analisis": "AN-0123456789abcdef"}),
-    ("publicacion", {"accion": "preparar", "propuesta": PRS, "experimento": EXP}),
+    ("laboratorio", {"accion": "ejecutar", "experimento": EXP}), ("laboratorio", {"accion": "repetir", "experimento": EXP}),
+    ("laboratorio", {"accion": "proponer_esperados_ia", "conjunto": "CONJ-0123456789ab"}),
+    ("laboratorio", {"accion": "revisar_esperados", "conjunto": "CONJ-0123456789ab", "version": 1}),
+    ("laboratorio", {"accion": "definir_esperados", "conjunto": "CONJ-0123456789ab", "esperados": {}}),
+]
+# con el corte siguen disponibles (igual que en el servidor, S06): lo ya registrado, KPIs, cancelar y limpiar, análisis conceptual
+PERMITIDAS = [
+    ("laboratorio", {"accion": "conjuntos"}, "GET", f"{OM}/conjuntos"), ("laboratorio", {"accion": "kpis"}, "GET", f"{OM}/kpis/catalogo"),
+    ("laboratorio", {"accion": "experimentos"}, "GET", f"{OM}/experimentos"),
+    ("laboratorio", {"accion": "estado", "experimento": EXP}, "GET", f"{OM}/experimentos/{EXP}"),
+    ("laboratorio", {"accion": "resultados", "experimento": EXP}, "GET", f"{OM}/experimentos/{EXP}/resultados"),
+    ("laboratorio", {"accion": "comparar", "experimento": EXP}, "GET", f"{OM}/experimentos/{EXP}/comparacion"),
+    ("propuestas", {"accion": "analisis"}, "GET", f"{OM}/analisis"),
+    ("publicacion", {"accion": "estado", "propuesta": PRS}, "GET", f"{OM}/propuestas/{PRS}"),
 ]
 
 
@@ -61,33 +71,60 @@ def test_experimentacion_apagada_rechaza_sin_red(srv, backend, monkeypatch, herr
     assert "No se ha hecho nada" in texto and not backend.peticiones
 
 
-def test_lo_que_no_es_experimentacion_sigue_funcionando_con_ella_apagada(srv, backend, monkeypatch):
+@pytest.mark.parametrize("herramienta,args,metodo,ruta", PERMITIDAS)
+def test_con_el_corte_siguen_disponibles_las_lecturas_y_el_analisis(srv, backend, monkeypatch, herramienta, args, metodo, ruta):
     monkeypatch.setenv("KORTEX_EXPERIMENTACION_CONCEPTUAL", "0")
-    backend.respuestas[("GET", f"{OM}/activos")] = _ok({"publicada": {"ontologia": {"version": "2.2.0"}}})
-    assert not _llamar(srv, "catalogos", accion="activos")[1]
-    backend.respuestas[("GET", f"{OM}/propuestas-conceptuales")] = _ok({"elementos": []})
-    assert not _llamar(srv, "propuestas", accion="listar")[1]
-    backend.respuestas[("GET", f"{OM}/propuestas/{PRS}")] = _ok({"id": PRS})
-    assert not _llamar(srv, "publicacion", accion="estado", propuesta=PRS)[1]
-    backend.respuestas[("GET", f"{OM}/biblioteca/documentos")] = _ok({"elementos": []})
-    assert not _llamar(srv, "biblioteca", accion="buscar")[1]
+    backend.respuestas[(metodo, ruta)] = _ok({"elementos": [], "experimento": {}, "conjuntos": []})
+    texto, error = _llamar(srv, herramienta, **args)
+    assert not error and "EXPERIMENTACION_DESACTIVADA" not in texto, texto
+    assert any(r.url.path == ruta for r in backend.peticiones)
+
+
+def test_el_servidor_dice_que_esta_apagada_aunque_el_cliente_crea_que_no(srv, backend, monkeypatch):
+    monkeypatch.setenv("KORTEX_EXPERIMENTACION_CONCEPTUAL", "1")
+    backend.respuestas[("GET", f"{OM}/validacion-conceptual")] = _ok({
+        "formato": "kortex-validacion-conceptual-estado/1", "experimentacion": False, "entorno": "prod", "origen": "entorno"})
+    texto, error = _llamar(srv, "laboratorio", accion="ejecutar", experimento=EXP)
+    assert error and "EXPERIMENTACION_DESACTIVADA" in texto and "el servidor la tiene desactivada" in texto and "prod" in texto
+    assert all(r.method == "GET" for r in backend.peticiones)                              # nada de escritura
+
+
+def test_estado_del_servidor_en_cache_y_fallo_abierto(srv, cliente, backend, monkeypatch):
+    monkeypatch.delenv("KORTEX_EXPERIMENTACION_CONCEPTUAL", raising=False)
+    backend.respuestas[("GET", f"{OM}/validacion-conceptual")] = _ok({"experimentacion": True, "entorno": "dev"})
+    backend.respuestas[("POST", f"{OM}/experimentos/{EXP}/ejecutar")] = _ok({"experimento": {"estado": "EN_COLA"}}, 202)
+    for _ in range(2):
+        assert not _llamar(srv, "laboratorio", accion="ejecutar", experimento=EXP)[1]
+    assert len([r for r in backend.peticiones if r.url.path.endswith("/validacion-conceptual")]) == 1       # caché
+    # sin permiso o sin la ruta: no se bloquea desde el cliente; decide el servidor al escribir
+    backend.peticiones.clear()
+    backend.respuestas[("GET", f"{OM}/validacion-conceptual")] = httpx.Response(403, json={"error": "NO_AUTORIZADO", "mensaje": "x", "trace_id": "t"})
+    from mcps.kortex_mcp import server as _s
+    srv2 = _s.crear_servidor(True, fabrica=lambda: cliente)
+    assert not _llamar(srv2, "laboratorio", accion="ejecutar", experimento=EXP)[1]
+
+
+def test_textos_con_validacion_conceptual(srv):
+    lab = next(t for t in asyncio.run(srv.list_tools()) if t.name == "laboratorio")
+    assert lab.description.startswith("Validación conceptual") and "laboratorio" in lab.description.lower()
+    assert "Validación conceptual" in O.INSTRUCCIONES and O.HERRAMIENTAS.count("laboratorio") == 1      # mismo nombre: sin alias ni duplicado
 
 
 def test_en_prod_sin_variable_se_rechaza_y_con_1_explicito_se_permite(srv, backend, monkeypatch):
     monkeypatch.delenv("KORTEX_EXPERIMENTACION_CONCEPTUAL", raising=False)
     monkeypatch.setattr("mcps.kortex_mcp.conocimiento.config.entorno_nombre", lambda: "prod")
-    texto, error = _llamar(srv, "laboratorio", accion="conjuntos")
+    texto, error = _llamar(srv, "laboratorio", accion="ejecutar", experimento=EXP)
     assert error and "EXPERIMENTACION_DESACTIVADA" in texto and not backend.peticiones
     monkeypatch.setenv("KORTEX_EXPERIMENTACION_CONCEPTUAL", "1")
-    backend.respuestas[("GET", f"{OM}/conjuntos")] = _ok({"elementos": []})
-    assert not _llamar(srv, "laboratorio", accion="conjuntos")[1]
+    backend.respuestas[("POST", f"{OM}/experimentos/{EXP}/ejecutar")] = _ok({"experimento": {"estado": "EN_COLA"}}, 202)
+    assert not _llamar(srv, "laboratorio", accion="ejecutar", experimento=EXP)[1]
 
 
 def test_en_dev_conserva_el_comportamiento_de_r0(srv, backend, monkeypatch):
     monkeypatch.delenv("KORTEX_EXPERIMENTACION_CONCEPTUAL", raising=False)
     monkeypatch.setattr("mcps.kortex_mcp.conocimiento.config.entorno_nombre", lambda: "dev")
-    backend.respuestas[("GET", f"{OM}/conjuntos")] = _ok({"elementos": []})
-    assert not _llamar(srv, "laboratorio", accion="conjuntos")[1]
+    backend.respuestas[("POST", f"{OM}/experimentos/{EXP}/ejecutar")] = _ok({"experimento": {"estado": "EN_COLA"}}, 202)
+    assert not _llamar(srv, "laboratorio", accion="ejecutar", experimento=EXP)[1]
 
 
 def test_funcion_de_decision():
@@ -222,3 +259,26 @@ def test_c6_data_plane_tambien_se_mide(home, monkeypatch):
                                             ("Previsualización (no se ha enviado nada)", "OMITIDO"), ("respuesta normal", "OK")])
 def test_c6_resultado_de_lo_devuelto(texto, esperado):
     assert c6.resultado_de(texto) == esperado and esperado in c6.RESULTADOS
+
+
+# ---------------------------------------------------------------------- canal para la muestra de evaluación (S04) y /me aditivo
+def test_el_canal_solo_viaja_con_su_interruptor_y_solo_el_nombre(srv, cliente, backend, monkeypatch):
+    backend.respuestas[("POST", f"{K}/consulta")] = _ok({"respuesta": {"texto": "x"}, "contexto": {"afirmaciones": []}})
+    monkeypatch.delenv("KORTEX_FEATURE_MCP_EVALUACION_CONSULTAS", raising=False)
+    _llamar(srv, "consultar", pregunta="algo privado")
+    assert "x-kortex-canal" not in backend.peticiones[-1].headers
+    monkeypatch.setenv("KORTEX_FEATURE_MCP_EVALUACION_CONSULTAS", "1")
+    srv2 = server.crear_servidor(True, fabrica=lambda: cliente)
+    _llamar(srv2, "consultar", pregunta="algo privado")
+    req = [r for r in backend.peticiones if r.url.path.endswith("/consulta")][-1]
+    assert req.headers["x-kortex-canal"] == "MCP" and json.loads(req.content) == {"pregunta": "algo privado"}
+    backend.respuestas[("GET", f"{K}/dudas")] = _ok({"dudas": []})
+    _llamar(srv2, "dudas")
+    assert "x-kortex-canal" not in backend.peticiones[-1].headers                      # solo en la consulta
+
+
+def test_me_con_campos_nuevos_se_tolera(srv, backend):
+    backend.respuestas[("GET", f"{K}/me")] = _ok({"usuario": "s", "ambitos": [], "capacidades": {"consultar": True, "centro_calidad": True},
+                                                  "campo_futuro": {"x": 1}})
+    texto, error = _llamar(srv, "perfil")
+    assert not error and "centro calidad" in texto

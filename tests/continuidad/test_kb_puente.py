@@ -103,9 +103,9 @@ def test_reanalisis_en_dos_pasos_por_la_puente(instalacion, monkeypatch):
     assert metodo == "POST" and kw["json"] == {"ambito": AMB, "limite_usd": 1.0} and kw["headers"]["Idempotency-Key"].startswith("mcp-om-")
 
 
-@pytest.mark.parametrize("herramienta,args", [("laboratorio", {"accion": "conjuntos"}),
-                                              ("propuestas", {"accion": "analisis"}),
-                                              ("publicacion", {"accion": "preparar", "propuesta": PRS, "experimento": "EXP-0123456789ab"})])
+@pytest.mark.parametrize("herramienta,args", [("laboratorio", {"accion": "ejecutar", "experimento": "EXP-0123456789ab"}),
+                                              ("laboratorio", {"accion": "crear_experimento", "conjunto": "CONJ-0123456789ab"}),
+                                              ("laboratorio", {"accion": "repetir", "experimento": "EXP-0123456789ab"})])
 def test_experimentacion_apagada_por_la_puente(instalacion, monkeypatch, herramienta, args):
     monkeypatch.setenv("KORTEX_EXPERIMENTACION_CONCEPTUAL", "0")
     llamar, http = _servidor(instalacion, {})
@@ -117,12 +117,12 @@ def test_el_entorno_prod_de_la_distribucion_firmada_bloquea_la_experimentacion(i
     instalacion.dist.write_text(json.dumps(distribucion_json(claves, entorno="prod")), encoding="utf-8")
     distribucion.olvidar()
     llamar, http = _servidor(instalacion, {})
-    texto, error = llamar("laboratorio", accion="conjuntos")
+    texto, error = llamar("laboratorio", accion="ejecutar", experimento="EXP-0123456789ab")
     assert error and "EXPERIMENTACION_DESACTIVADA" in texto and not http.peticiones
     instalacion.dist.write_text(json.dumps(distribucion_json(claves, entorno="dev")), encoding="utf-8")
     distribucion.olvidar()
-    llamar, http = _servidor(instalacion, {("GET", OM + "/conjuntos"): Resp(200, {"elementos": []})})
-    assert not llamar("laboratorio", accion="conjuntos")[1]
+    llamar, http = _servidor(instalacion, {("POST", OM + "/experimentos/EXP-0123456789ab/ejecutar"): Resp(202, {"experimento": {}})})
+    assert not llamar("laboratorio", accion="ejecutar", experimento="EXP-0123456789ab")[1]
 
 
 def test_c6_por_la_puente(instalacion, monkeypatch):
