@@ -63,6 +63,24 @@ def _leer_fichero() -> dict:
     return datos if isinstance(datos, dict) else {}
 
 
+def funciones() -> tuple[str, ...]:
+    """Interruptores `KORTEX_FEATURE_<NOMBRE>` activados en config.json (clave «funciones»: lista de NOMBRE, p. ej. «MCP_CONOCIMIENTO»).
+    La variable de entorno de ese nombre también vale. Apagado por defecto; una lista mal formada no activa nada."""
+    try:
+        f = _leer_fichero().get("funciones")
+    except ConfigIncompleta:
+        return ()
+    return tuple(str(x).strip().upper() for x in f if isinstance(x, str)) if isinstance(f, list) else ()
+
+
+def entorno_nombre() -> str:
+    """Nombre del entorno activo sin exigir configuración completa (vacío si no se puede determinar)."""
+    try:
+        return cargar().entorno
+    except ConfigIncompleta:
+        return (os.environ.get("KORTEX_ENTORNO") or "").strip()
+
+
 def _seguro(nombre: str) -> str:
     """El nombre del entorno se usa como carpeta: solo letras, cifras, guion y subrayado."""
     limpio = "".join(c for c in nombre if c.isalnum() or c in "-_")

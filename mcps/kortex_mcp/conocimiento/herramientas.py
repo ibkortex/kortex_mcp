@@ -29,7 +29,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from .. import release
-from . import config, formato, ontologia
+from . import c6, config, formato, kb, ontologia
 from .cliente import Cliente
 from .sesion import ORDEN_LOGIN, Almacen, ErrorKortex, vigente
 
@@ -48,6 +48,16 @@ INSTRUCCIONES = (
 SIN_SESION = ("No hay sesión de Kortex en este equipo (o ha caducado: dura 30 días desde el login). La persona debe ejecutar en SU "
               f"terminal «{ORDEN_LOGIN}» (usuario, contraseña y el código de 6 dígitos de su aplicación de autenticación). No pidas ni "
               "escribas contraseñas ni códigos en el chat. list_collections y retrieve no dependen de este login.")
+
+
+def instrucciones() -> str:
+    """Instrucciones al modelo: las de siempre y, si hay herramientas de conocimiento/calidad activadas, su cláusula (C6)."""
+    kb_activo = any(kb.interruptor_activo(n, config.funciones()) for n in kb.INTERRUPTORES[:5])
+    return INSTRUCCIONES + (kb.INSTRUCCIONES if kb_activo else "")
+
+
+def _activa(nombre: str) -> bool:
+    return kb.interruptor_activo(nombre, config.funciones())
 
 
 def _seguro(f):
@@ -118,11 +128,14 @@ def registrar_estado(srv: MCPServer) -> MCPServer:
 def registrar(srv: MCPServer, fabrica=None) -> MCPServer:
     """Añade a `srv` las 8 herramientas de `knowledge-api/1` y las 5 agrupadas del Ontology Manager (ontologia.py)."""
     c = Contexto(fabrica)
+    escritor = c6.Escritor(lambda: config.base())
 
     def herramienta(anot=LECTURA):
         def deco(f):
+            g = c6.medir(f, escritor=escritor, trace=lambda: getattr(c._c, "ultimo_trace", None), version=release.version_cliente,
+                         activo=lambda: _activa("MCP_OBSERVABILIDAD"))         # OBS-C6: sin interruptor no hace nada
             return srv.tool(name=f.__name__, description=(f.__doc__ or "").strip(), annotations=anot,
-                            structured_output=False)(_seguro(f))
+                            structured_output=False)(_seguro(g))
         return deco
 
     @herramienta()
@@ -227,10 +240,12 @@ def registrar(srv: MCPServer, fabrica=None) -> MCPServer:
         """
         return formato.cargas(c.cliente.cargas(carga, ambito, estado, limite, cursor))
 
-    ontologia.registrar(srv, herramienta, lambda: c.cliente, lambda: config.base() / "ontologia", ErrorKortex)
+    ontologia.registrar(srv, herramienta, lambda: c.cliente, lambda: config.base() / "ontologia", ErrorKortex,
+                        experimentacion=lambda: ontologia.experimentacion_permitida(config.entorno_nombre()))
+    kb.registrar(srv, herramienta, lambda: c.cliente, lambda: config.base() / "ontologia", ErrorKortex, _activa)
     return srv
 
 
 def crear(fabrica=None) -> MCPServer:
     """Servidor solo con las herramientas de conocimiento (pruebas); el MCP oficial usa server.crear_servidor()."""
-    return registrar(registrar_estado(MCPServer(name="kortex", instructions=INSTRUCCIONES, version=release.version_cliente())), fabrica)
+    return registrar(registrar_estado(MCPServer(name="kortex", instructions=instrucciones(), version=release.version_cliente())), fabrica)
