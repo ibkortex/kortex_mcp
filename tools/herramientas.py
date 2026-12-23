@@ -130,7 +130,7 @@ def _oficial() -> dict:
 def _perfil_ampliado(herramientas: list[dict]) -> dict:
     return {"id": "conocimiento_ampliado", "nombre": "Conocimiento, KQE, calidad e impacto (apagado por defecto)",
             "requiere": ("Login oficial y el interruptor KORTEX_FEATURE_MCP_<X> de cada herramienta (variable de entorno o «funciones» "
-                         "de la configuración). Solo lectura salvo see.reanalisis (dos pasos y límite de coste). Lo que depende de "
+                         "de la configuración). Todo es de solo lectura. Lo que depende de "
                          "SEE, CEE o las decisiones de KQE responde «no disponible» hasta que el servidor lo ofrezca"),
             "herramientas": herramientas}
 

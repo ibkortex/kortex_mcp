@@ -302,32 +302,68 @@ def test_impacto_de_una_propuesta_sigue_siendo_solo_lectura(srv, backend):
     assert _llamar(srv, "see", accion="impacto_propuesta", propuesta="PRS-malo")[1]
 
 
-def test_reanalisis_dos_pasos_con_limite_de_coste(srv, backend):
-    ruta = f"{KB}/ontologia/propuestas/{PRS}/reanalisis"
-    backend.respuestas[("POST", ruta)] = _ok({"estado": "SOLICITADO"}, 202)
-    texto, error = _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB)
-    assert error and "limite_usd" in texto and not _datos(backend)
-    texto, error = _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=2.5)
-    assert not error and "Previsualización" in texto and not _datos(backend)
-    codigo = texto.split('confirmar="')[1].split('"')[0]
-    texto, error = _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=2.5, confirmar="00000000")
-    assert error and "no corresponde" in texto and not _datos(backend)
-    texto, error = _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=2.5, confirmar=codigo)
-    assert not error and "SOLICITADO" in texto
+ESTADO_SEE = {"ambito": AMB, "puntero": {"ontologia": "2.2.0", "semantica": "1.1.1"}, "planes": [{"plan_id": "P1-r2", "estado": "CALCULADO"}],
+              "pendientes": {"s01": 0, "kqe": 2}}
+
+
+def test_see_estado_es_get_de_solo_lectura_con_ambito(srv, backend):
+    backend.respuestas[("GET", f"{KB}/see/estado")] = _ok(ESTADO_SEE)
+    texto, error = _llamar(srv, "see", accion="estado", ambito=AMB)
+    assert not error and "P1-r2" in texto and "2.2.0" in texto and "Solo lectura" in texto
     req = _ult(backend)
-    assert req.method == "POST" and json.loads(req.content) == {"ambito": AMB, "limite_usd": 2.5}
-    clave = req.headers["Idempotency-Key"]
-    _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=2.5, confirmar=codigo)
-    assert _ult(backend).headers["Idempotency-Key"] == clave            # un reintento no duplica
+    assert req.method == "GET" and req.url.path == f"{KB}/see/estado" and dict(req.url.params) == {"ambito": AMB}
+    assert not req.content and "idempotency-key" not in {k.lower() for k in req.headers}
 
 
-def test_reanalisis_aun_no_disponible(srv, backend):
-    ruta = f"{KB}/ontologia/propuestas/{PRS}/reanalisis"
-    backend.respuestas[("POST", ruta)] = _err(501, "PENDIENTE", "preparado")
-    previa, _ = _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=1)
-    codigo = previa.split('confirmar="')[1].split('"')[0]
-    texto, error = _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=1, confirmar=codigo)
-    assert error and "aún no disponible" in texto
+def test_see_plan_pide_el_plan_del_ambito(srv, backend):
+    backend.respuestas[("GET", f"{KB}/see/planes/P1-r2")] = _ok({"plan_id": "P1-r2", "huella_plan": "abc", "estado": "CALCULADO"})
+    texto, error = _llamar(srv, "see", accion="plan", ambito=AMB, plan_id="P1-r2")
+    assert not error and "huella_plan" in texto and "Plan P1-r2" in texto
+    req = _ult(backend)
+    assert req.method == "GET" and req.url.path == f"{KB}/see/planes/P1-r2" and dict(req.url.params) == {"ambito": AMB}
+
+
+def test_see_estado_y_plan_validan_antes_de_la_red(srv, backend):
+    for args in ({"accion": "estado"}, {"accion": "estado", "ambito": "sin-dos-puntos"}, {"accion": "plan", "ambito": AMB},
+                 {"accion": "plan", "ambito": AMB, "plan_id": "../x"}, {"accion": "plan", "ambito": AMB, "plan_id": "a/b"},
+                 {"accion": "plan", "plan_id": "P1"}):
+        assert _llamar(srv, "see", **args)[1], args
+    assert not _datos(backend)
+
+
+@pytest.mark.parametrize("accion,args,ruta", [("estado", {}, f"{KB}/see/estado"), ("plan", {"plan_id": "P1"}, f"{KB}/see/planes/P1")])
+@pytest.mark.parametrize("codigo", [404, 501])
+def test_see_lectura_no_disponible_no_rompe(srv, backend, accion, args, ruta, codigo):
+    backend.respuestas[("GET", ruta)] = _err(codigo, "NO_ENCONTRADO" if codigo == 404 else "PENDIENTE")
+    texto, error = _llamar(srv, "see", accion=accion, ambito=AMB, **args)
+    assert not error and texto.startswith("No disponible") and "no hay que suponerlo" in texto
+
+
+def test_see_lectura_permisos_los_decide_el_servidor(srv, backend):
+    backend.respuestas[("GET", f"{KB}/see/estado")] = _err(403, "NO_AUTORIZADO")
+    texto, error = _llamar(srv, "see", accion="estado", ambito=AMB)
+    assert error and "no tiene permiso" in texto
+    req = _ult(backend)
+    assert not {"identidad", "rol", "roles", "usuario", "user"} & set(dict(req.url.params))        # el cliente no manda identidad
+
+
+def test_see_no_ofrece_importar_activar_publicar_ni_revertir(srv):
+    esquema = next(t for t in asyncio.run(srv.list_tools()) if t.name == "see").input_schema
+    acciones = set(esquema["properties"]["accion"]["enum"])
+    assert {"estado", "plan"} <= acciones
+    for prohibida in ("importar", "importar_version", "activar", "publicar", "revertir", "reanalizar"):
+        assert prohibida not in acciones
+    assert not [k for k in K.OPERACIONES if k[0] == "see" and k[1] in ("importar", "activar", "publicar", "revertir")]
+
+
+def test_see_no_tiene_reanalisis_ni_escritura(srv, backend):
+    """S00/S03: sin escritura por MCP. «reanalisis» (POST con coste, hoy 501) se retiró; la herramienta es de solo lectura."""
+    t = next(t for t in asyncio.run(srv.list_tools()) if t.name == "see")
+    assert "reanalisis" not in t.input_schema["properties"]["accion"]["enum"]
+    assert not {"limite_usd", "confirmar"} & set(t.input_schema["properties"])
+    assert t.annotations.read_only_hint is True
+    assert _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB)[1] and not _datos(backend)
+    assert not [k for k, (m, _) in K.OPERACIONES.items() if k[0] == "see" and m != "GET"]
 
 
 def test_no_se_expone_publicar_ni_activar_en_ninguna_herramienta_nueva(srv):

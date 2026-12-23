@@ -1,5 +1,5 @@
 """Conocimiento, KQE, calidad e impacto por MCP (S07): cuatro herramientas agrupadas, cada una con un parámetro `accion`, de SOLO
-LECTURA salvo `see.reanalisis` (dos pasos, con límite de coste), sobre las APIs REALES de `knowledge-api/1` (/kb/v1/…) con el token
+LECTURA, sobre las APIs REALES de `knowledge-api/1` (/kb/v1/…) con el token
 del login oficial de la persona. Reutiliza lo ya acreditado: no duplica nada de `ontologia.py` (inventario, carpetas, descargas,
 segmentos y evidencias, dudas, propuestas conceptuales, versiones y borradores, laboratorio y KPIs experimentales, publicación) ni las
 ocho herramientas de conocimiento.
@@ -13,15 +13,18 @@ ocho herramientas de conocimiento.
   calidad       metricas | diagnostico | errores | gasto | evaluacion
                 GET /kb/v1/metricas · calidad · operacion/errores · gasto                           (interruptor MCP_CALIDAD)
                 GET /kb/v1/evaluacion   resultados CEE (S04)                                        (interruptor MCP_CEE)
-  see           impacto | impacto_propuesta | reanalisis
+  see           estado | plan | impacto | impacto_propuesta
+                GET  /kb/v1/see/estado?ambito=   estado operativo de SEE: puntero efectivo, planes, pendientes (S03, D-033), SOLO lectura
+                GET  /kb/v1/see/planes/{plan_id}?ambito=   vista de un plan YA calculado (S03, D-033), SOLO lectura; importar, activar,
+                     publicar y revertir NO existen por MCP: los hace el manejador de servicio con autorización nominal
                 GET  /kb/v1/ontologia/impacto?ambito=&ref=&cand=   impacto entre versiones (see-impacto/1, S03), SOLO lectura; 404/501 →
                      «No disponible» (SEE apagado o ruta aún sin desplegar)
                 GET  /kb/v1/ontologia/propuestas/{PRS}/impacto   plan de impacto exacto de una propuesta, SOLO lectura
-                POST /kb/v1/ontologia/propuestas/{PRS}/reanalisis   reanálisis selectivo (S03; hoy 501)   (interruptor MCP_SEE)
+                (sin escritura por MCP: ni reanálisis, ni importar, activar, publicar o revertir; lo hace el servicio con autorización)   (interruptor MCP_SEE)
 
 Interruptores (C8): `KORTEX_FEATURE_MCP_<NOMBRE>`, apagados por defecto. Con el interruptor apagado la herramienta NO se registra (la
 lista de herramientas de las instalaciones no cambia) o, si es una acción suelta de una herramienta activa, responde que no está
-activada y no toca la red. Lo que depende de S02 (decisiones), S03 (reanálisis) o S04 (evaluación) se construye contra su contrato y
+activada y no toca la red. Lo que depende de S02 (decisiones), S03 (SEE) o S04 (evaluación) se construye contra su contrato y
 queda apagado hasta que la API responda; si el servidor contesta 404/501 el mensaje lo dice con claridad. No hay datos simulados.
 
 Quién: los permisos los decide el servidor con el token en cada petición (lector del ámbito; curador para KQE, calidad y errores;
@@ -45,8 +48,7 @@ HERRAMIENTAS = ("conocimiento", "kqe", "calidad", "see")
 INTERRUPTORES = ("MCP_CONOCIMIENTO", "MCP_CALIDAD", "MCP_KQE_DECISIONES", "MCP_CEE", "MCP_SEE", "MCP_OBSERVABILIDAD",
                  "MCP_EVALUACION_CONSULTAS")
 GRUPO = {"conocimiento": "MCP_CONOCIMIENTO", "kqe": "MCP_CONOCIMIENTO", "calidad": "MCP_CALIDAD", "see": "MCP_SEE"}
-ACCION_CON_INTERRUPTOR = {("kqe", "decisiones"): "MCP_KQE_DECISIONES", ("calidad", "evaluacion"): "MCP_CEE",
-                          ("see", "reanalisis"): "MCP_SEE"}
+ACCION_CON_INTERRUPTOR = {("kqe", "decisiones"): "MCP_KQE_DECISIONES", ("calidad", "evaluacion"): "MCP_CEE"}
 RESULTADOS_KQE = ("REAFIRMADO", "CORRECCION_ACREDITADA", "HIPOTESIS", "INFORMACION_INSUFICIENTE", "CONFLICTO", "DUDA_FUNCIONAL",
                   "PROPUESTA_ONTOLOGICA", "PROPUESTA_SEMANTICA", "DEFECTO_TECNICO", "POSIBLE_PROBLEMA_GOBIERNO")
 RUTA_DECISIONES = "/knowledge/v1/kqe/decisiones"        # C3 v0.2 §6 (S02)
@@ -77,16 +79,17 @@ OPERACIONES = {
     ("calidad", "errores"): ("GET", "/kb/v1/operacion/errores"),
     ("calidad", "gasto"): ("GET", "/kb/v1/gasto"),
     ("calidad", "evaluacion"): ("GET", "/kb/v1/evaluacion"),
+    ("see", "estado"): ("GET", "/kb/v1/see/estado"),
+    ("see", "plan"): ("GET", "/kb/v1/see/planes/{id}"),
     ("see", "impacto"): ("GET", "/kb/v1/ontologia/impacto"),
     ("see", "impacto_propuesta"): ("GET", "/kb/v1/ontologia/propuestas/{id}/impacto"),
-    ("see", "reanalisis"): ("POST", "/kb/v1/ontologia/propuestas/{id}/reanalisis"),
 }
 
 AccionConocimiento = Literal["entidades", "entidad", "grafo", "afirmaciones", "afirmacion", "publicaciones", "publicacion_actual",
                              "versiones_documento"]
 AccionKqe = Literal["estado", "hallazgos", "correcciones", "ejecuciones", "decisiones"]
 AccionCalidad = Literal["metricas", "diagnostico", "errores", "gasto", "evaluacion"]
-AccionSee = Literal["impacto", "impacto_propuesta", "reanalisis"]
+AccionSee = Literal["estado", "plan", "impacto", "impacto_propuesta"]
 ACTIVOS_VERSION = ("ontologia", "semantica", "gobierno")
 MAX_DOCS_IMPACTO = 30                       # documentos afectados que se enseñan (el resto, por filtros de la web)
 CONTRATO_IMPACTO = "see-impacto/1"
@@ -304,26 +307,28 @@ def registrar(srv, herramienta, cliente, carpeta, error, activa=None) -> None:
 
     # ================================================================== see
     if activa(GRUPO["see"]):
-        @herramienta(ontologia.ANOT_LECTURA_Y_ESCRITURA)
+        @lectura
         def see(accion: AccionSee, ambito: str | None = None, ref: str | None = None, cand: str | None = None,
-                propuesta: str | None = None, limite_usd: float | None = None, confirmar: str | None = None) -> str:
-            """Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA y determinista (cero llamadas a
+                propuesta: str | None = None, plan_id: str | None = None) -> str:
+            """Estado, planes e impacto de un cambio conceptual (SEE), todo SOLO LECTURA. «estado» y «plan» son SOLO LECTURA: el estado
+            operativo de SEE en el ámbito (versión efectiva, planes, pendientes) y la vista de un plan ya calculado; importar, activar,
+            publicar y revertir versiones NO se hacen por MCP. «impacto» es SOLO LECTURA y determinista (cero llamadas a
             modelos): qué documentos, segmentos y entidades se ven afectados al pasar de unas versiones de ontología, semántica o
             gobierno a otras, con su certeza, lo incierto (que exige decisión de una persona), los conceptos nuevos y el reproceso
             necesario. «Sin impacto» solo aparece cuando se puede demostrar; el coste sale «No evaluado» si no está medido. No toca la KB.
-            «reanalisis» lanza el reanálisis selectivo: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la
-            versión es aparte y no se hace por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».
+            Reanalizar, activar, publicar y revertir no se hacen por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».
 
             Args:
-                accion: impacto (ambito, cand y opcionalmente ref) · impacto_propuesta (propuesta PRS-…, plan de una propuesta de
-                    versión) · reanalisis (propuesta, ámbito, limite_usd; sin «confirmar» solo previsualiza y devuelve un código).
-                ambito: «contrato:equipo» (obligatorio en impacto y reanalisis).
+                accion: estado (ambito) · plan (ambito, plan_id) · impacto (ambito, cand y opcionalmente ref) · impacto_propuesta (propuesta PRS-…, plan de una propuesta de
+                    versión).
+                ambito: «contrato:equipo» (obligatorio en estado, plan e impacto).
                 ref: impacto, versiones de partida «activo:versión,…» (p. ej. ontologia:2.2.0,semantica:1.1.1); por defecto, las vigentes.
                 cand: impacto, versiones candidatas «activo:versión,…» (p. ej. semantica:1.2.0). Activos: ontologia, semantica, gobierno.
-                propuesta: PRS-… (versión candidata; impacto_propuesta y reanalisis). Con «impacto» y sin «cand», equivale a impacto_propuesta.
-                limite_usd: reanalisis, el coste máximo que la persona autoriza (obligatorio).
-                confirmar: reanalisis, código de la previsualización cuando la persona confirma.
+                propuesta: PRS-… (versión candidata; impacto_propuesta). Con «impacto» y sin «cand», equivale a impacto_propuesta.
+                plan_id: plan, identificador del plan (el que devuelve «estado» o el que dio quien lo calculó).
             """
+            if accion in ("estado", "plan"):
+                return _see_lectura(kb, accion, ambito, plan_id)
             if accion == "impacto" and not cand and propuesta:
                 accion = "impacto_propuesta"
             if accion == "impacto":
@@ -342,16 +347,31 @@ def registrar(srv, herramienta, cliente, carpeta, error, activa=None) -> None:
             if accion == "impacto_propuesta":
                 return kb.salida(f"Impacto de {p} (solo lectura: plan de propagación, nada se ha ejecutado):",
                                  kb.get(f"{base}/impacto", {"ambito": kb.ambito(ambito)}))
-            if accion == "reanalisis":
-                a = kb.ambito(ambito, True)
-                cuerpo = {"ambito": a, "limite_usd": kb.usd(limite_usd, 1000)}
-                ruta = f"{base}/reanalisis"
-                if not kb.confirmado(confirmar, ruta, cuerpo):
-                    return kb.salida(f"Previsualización (no se ha lanzado nada): reanalizar en {a} lo afectado por {p}, con un coste "
-                                     "máximo de la persona. Antes mira «impacto». Es asíncrono e idempotente.",
-                                     cuerpo, nota=f"Si la persona acepta el coste: confirmar=\"{kb.codigo(ruta, cuerpo)}\".")
-                return kb.salida(f"Reanálisis de lo afectado por {p} solicitado:", kb.post(ruta, cuerpo))
             raise kb.Error(f"Acción desconocida: {accion}.")
+
+
+NOTA_SEE_LECTURA = ("Solo lectura: esto es lo que SEE ya tiene registrado; no calcula, no importa, no activa, no publica y no revierte. "
+                    "Esas acciones las hace el servicio con autorización nominal de una persona.")
+
+
+def _see_lectura(kb, accion: str, ambito, plan_id) -> str:
+    """`see.estado` / `see.plan` → GET de solo lectura (S03, D-033). El servidor decide el permiso (kb-ontologia o administración y
+    ámbito legible); 404/501 → «No disponible» sin romper y sin inventar nada."""
+    a = kb.ambito(ambito, True)
+    if accion == "estado":
+        ruta, titulo, params = "/kb/v1/see/estado", f"Estado de SEE en {a}:", {"ambito": a}
+    else:
+        p = kb.v("id80", plan_id)
+        ruta, titulo, params = f"/kb/v1/see/planes/{p}", f"Plan {p} de SEE en {a}:", {"ambito": a}
+    try:
+        r = kb.get(ruta, params)
+    except kb.Error as e:
+        if getattr(e, "estado", None) in (404, 501):
+            que = "el plan no existe en ese ámbito o " if accion == "plan" else ""
+            return (f"No disponible: {que}el servidor no ofrece todavía la operativa de SEE (apagada o ruta sin desplegar). No hay "
+                    f"nada que mostrar y no hay que suponerlo. [{getattr(e, 'estado', '')}]")
+        raise
+    return kb.salida(titulo, r, nota=NOTA_SEE_LECTURA)
 
 
 def _impacto_texto(kb, r: dict) -> str:

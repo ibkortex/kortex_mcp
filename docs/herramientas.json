@@ -745,7 +745,7 @@
     {
      "id": "conocimiento_ampliado",
      "nombre": "Conocimiento, KQE, calidad e impacto (apagado por defecto)",
-     "requiere": "Login oficial y el interruptor KORTEX_FEATURE_MCP_<X> de cada herramienta (variable de entorno o «funciones» de la configuración). Solo lectura salvo see.reanalisis (dos pasos y límite de coste). Lo que depende de SEE, CEE o las decisiones de KQE responde «no disponible» hasta que el servidor lo ofrezca",
+     "requiere": "Login oficial y el interruptor KORTEX_FEATURE_MCP_<X> de cada herramienta (variable de entorno o «funciones» de la configuración). Todo es de solo lectura. Lo que depende de SEE, CEE o las decisiones de KQE responde «no disponible» hasta que el servidor lo ofrezca",
      "herramientas": [
       {
        "nombre": "conocimiento",
@@ -899,7 +899,7 @@
       },
       {
        "nombre": "see",
-       "descripcion": "Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA y determinista (cero llamadas a modelos): qué documentos, segmentos y entidades se ven afectados al pasar de unas versiones de ontología, semántica o gobierno a otras, con su certeza, lo incierto (que exige decisión de una persona), los conceptos nuevos y el reproceso necesario. «Sin impacto» solo aparece cuando se puede demostrar; el coste sale «No evaluado» si no está medido. No toca la KB. «reanalisis» lanza el reanálisis selectivo: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es aparte y no se hace por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».",
+       "descripcion": "Estado, planes e impacto de un cambio conceptual (SEE), todo SOLO LECTURA. «estado» y «plan» son SOLO LECTURA: el estado operativo de SEE en el ámbito (versión efectiva, planes, pendientes) y la vista de un plan ya calculado; importar, activar, publicar y revertir versiones NO se hacen por MCP. «impacto» es SOLO LECTURA y determinista (cero llamadas a modelos): qué documentos, segmentos y entidades se ven afectados al pasar de unas versiones de ontología, semántica o gobierno a otras, con su certeza, lo incierto (que exige decisión de una persona), los conceptos nuevos y el reproceso necesario. «Sin impacto» solo aparece cuando se puede demostrar; el coste sale «No evaluado» si no está medido. No toca la KB. Reanalizar, activar, publicar y revertir no se hacen por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».",
        "parametros": [
         {
          "nombre": "accion",
@@ -922,24 +922,18 @@
          "obligatorio": false
         },
         {
-         "nombre": "limite_usd",
-         "obligatorio": false
-        },
-        {
-         "nombre": "confirmar",
+         "nombre": "plan_id",
          "obligatorio": false
         }
        ],
        "acciones": [
+        "estado",
+        "plan",
         "impacto",
-        "impacto_propuesta",
-        "reanalisis"
+        "impacto_propuesta"
        ],
-       "solo_lectura": false,
-       "interruptor": "KORTEX_FEATURE_MCP_SEE",
-       "acciones_con_interruptor_propio": {
-        "reanalisis": "KORTEX_FEATURE_MCP_SEE"
-       }
+       "solo_lectura": true,
+       "interruptor": "KORTEX_FEATURE_MCP_SEE"
       }
      ]
     }
@@ -1925,7 +1919,7 @@
     {
      "id": "conocimiento_ampliado",
      "nombre": "Conocimiento, KQE, calidad e impacto (apagado por defecto)",
-     "requiere": "Login oficial y el interruptor KORTEX_FEATURE_MCP_<X> de cada herramienta (variable de entorno o «funciones» de la configuración). Solo lectura salvo see.reanalisis (dos pasos y límite de coste). Lo que depende de SEE, CEE o las decisiones de KQE responde «no disponible» hasta que el servidor lo ofrezca",
+     "requiere": "Login oficial y el interruptor KORTEX_FEATURE_MCP_<X> de cada herramienta (variable de entorno o «funciones» de la configuración). Todo es de solo lectura. Lo que depende de SEE, CEE o las decisiones de KQE responde «no disponible» hasta que el servidor lo ofrezca",
      "herramientas": [
       {
        "nombre": "conocimiento",
@@ -2079,7 +2073,7 @@
       },
       {
        "nombre": "see",
-       "descripcion": "Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA y determinista (cero llamadas a modelos): qué documentos, segmentos y entidades se ven afectados al pasar de unas versiones de ontología, semántica o gobierno a otras, con su certeza, lo incierto (que exige decisión de una persona), los conceptos nuevos y el reproceso necesario. «Sin impacto» solo aparece cuando se puede demostrar; el coste sale «No evaluado» si no está medido. No toca la KB. «reanalisis» lanza el reanálisis selectivo: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es aparte y no se hace por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».",
+       "descripcion": "Estado, planes e impacto de un cambio conceptual (SEE), todo SOLO LECTURA. «estado» y «plan» son SOLO LECTURA: el estado operativo de SEE en el ámbito (versión efectiva, planes, pendientes) y la vista de un plan ya calculado; importar, activar, publicar y revertir versiones NO se hacen por MCP. «impacto» es SOLO LECTURA y determinista (cero llamadas a modelos): qué documentos, segmentos y entidades se ven afectados al pasar de unas versiones de ontología, semántica o gobierno a otras, con su certeza, lo incierto (que exige decisión de una persona), los conceptos nuevos y el reproceso necesario. «Sin impacto» solo aparece cuando se puede demostrar; el coste sale «No evaluado» si no está medido. No toca la KB. Reanalizar, activar, publicar y revertir no se hacen por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».",
        "parametros": [
         {
          "nombre": "accion",
@@ -2102,24 +2096,18 @@
          "obligatorio": false
         },
         {
-         "nombre": "limite_usd",
-         "obligatorio": false
-        },
-        {
-         "nombre": "confirmar",
+         "nombre": "plan_id",
          "obligatorio": false
         }
        ],
        "acciones": [
+        "estado",
+        "plan",
         "impacto",
-        "impacto_propuesta",
-        "reanalisis"
+        "impacto_propuesta"
        ],
-       "solo_lectura": false,
-       "interruptor": "KORTEX_FEATURE_MCP_SEE",
-       "acciones_con_interruptor_propio": {
-        "reanalisis": "KORTEX_FEATURE_MCP_SEE"
-       }
+       "solo_lectura": true,
+       "interruptor": "KORTEX_FEATURE_MCP_SEE"
       }
      ]
     }
