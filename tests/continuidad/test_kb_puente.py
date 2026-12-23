@@ -90,17 +90,11 @@ def test_conocimiento_kqe_y_calidad_por_la_puente(instalacion, claves, monkeypat
     assert not error and "no está activada" in texto
 
 
-def test_reanalisis_en_dos_pasos_por_la_puente(instalacion, monkeypatch):
+def test_see_sin_reanalisis_por_la_puente(instalacion, monkeypatch):
     monkeypatch.setenv("KORTEX_FEATURE_MCP_SEE", "1")
-    llamar, http = _servidor(instalacion, {("POST", f"{OM}/propuestas/{PRS}/reanalisis"): Resp(202, {"estado": "SOLICITADO"})})
-    previa, error = llamar("see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=1.0)
-    datos = lambda: [p for p in http.peticiones if not p[1].endswith(("/ambitos/nombres", "/me"))]       # noqa: E731
-    assert not error and "Previsualización" in previa and not datos()
-    codigo = previa.split('confirmar="')[1].split('"')[0]
-    texto, error = llamar("see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=1.0, confirmar=codigo)
-    assert not error and "SOLICITADO" in texto
-    metodo, url, kw = datos()[-1]
-    assert metodo == "POST" and kw["json"] == {"ambito": AMB, "limite_usd": 1.0} and kw["headers"]["Idempotency-Key"].startswith("mcp-om-")
+    llamar, http = _servidor(instalacion, {})
+    texto, error = llamar("see", accion="reanalisis", propuesta=PRS, ambito=AMB)
+    assert error and not [p for p in http.peticiones if not p[1].endswith(("/ambitos/nombres", "/me"))]
 
 
 @pytest.mark.parametrize("herramienta,args", [("laboratorio", {"accion": "ejecutar", "experimento": "EXP-0123456789ab"}),

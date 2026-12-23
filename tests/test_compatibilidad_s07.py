@@ -138,10 +138,6 @@ def test_la_tabla_de_operaciones_es_la_verdad(monkeypatch, tmp_path):
     for (herr, accion), (metodo, ruta) in kb.OPERACIONES.items():
         vistas.clear()
         args = dict(base, accion=accion)
-        if herr == "see" and accion == "reanalisis":
-            previa = asyncio.run(srv.call_tool(herr, args))
-            codigo = "".join(getattr(c, "text", "") for c in previa.content).split('confirmar="')[1].split('"')[0]
-            args["confirmar"] = codigo
         if (herr, accion) == ("conocimiento", "grafo"):
             args["profundidad"] = 1
         asyncio.run(srv.call_tool(herr, args))

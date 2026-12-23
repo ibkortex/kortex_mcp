@@ -356,32 +356,14 @@ def test_see_no_ofrece_importar_activar_publicar_ni_revertir(srv):
     assert not [k for k in K.OPERACIONES if k[0] == "see" and k[1] in ("importar", "activar", "publicar", "revertir")]
 
 
-def test_reanalisis_dos_pasos_con_limite_de_coste(srv, backend):
-    ruta = f"{KB}/ontologia/propuestas/{PRS}/reanalisis"
-    backend.respuestas[("POST", ruta)] = _ok({"estado": "SOLICITADO"}, 202)
-    texto, error = _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB)
-    assert error and "limite_usd" in texto and not _datos(backend)
-    texto, error = _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=2.5)
-    assert not error and "Previsualización" in texto and not _datos(backend)
-    codigo = texto.split('confirmar="')[1].split('"')[0]
-    texto, error = _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=2.5, confirmar="00000000")
-    assert error and "no corresponde" in texto and not _datos(backend)
-    texto, error = _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=2.5, confirmar=codigo)
-    assert not error and "SOLICITADO" in texto
-    req = _ult(backend)
-    assert req.method == "POST" and json.loads(req.content) == {"ambito": AMB, "limite_usd": 2.5}
-    clave = req.headers["Idempotency-Key"]
-    _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=2.5, confirmar=codigo)
-    assert _ult(backend).headers["Idempotency-Key"] == clave            # un reintento no duplica
-
-
-def test_reanalisis_aun_no_disponible(srv, backend):
-    ruta = f"{KB}/ontologia/propuestas/{PRS}/reanalisis"
-    backend.respuestas[("POST", ruta)] = _err(501, "PENDIENTE", "preparado")
-    previa, _ = _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=1)
-    codigo = previa.split('confirmar="')[1].split('"')[0]
-    texto, error = _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB, limite_usd=1, confirmar=codigo)
-    assert error and "aún no disponible" in texto
+def test_see_no_tiene_reanalisis_ni_escritura(srv, backend):
+    """S00/S03: sin escritura por MCP. «reanalisis» (POST con coste, hoy 501) se retiró; la herramienta es de solo lectura."""
+    t = next(t for t in asyncio.run(srv.list_tools()) if t.name == "see")
+    assert "reanalisis" not in t.input_schema["properties"]["accion"]["enum"]
+    assert not {"limite_usd", "confirmar"} & set(t.input_schema["properties"])
+    assert t.annotations.read_only_hint is True
+    assert _llamar(srv, "see", accion="reanalisis", propuesta=PRS, ambito=AMB)[1] and not _datos(backend)
+    assert not [k for k, (m, _) in K.OPERACIONES.items() if k[0] == "see" and m != "GET"]
 
 
 def test_no_se_expone_publicar_ni_activar_en_ninguna_herramienta_nueva(srv):
