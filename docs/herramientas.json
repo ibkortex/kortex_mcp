@@ -899,7 +899,7 @@
       },
       {
        "nombre": "see",
-       "descripcion": "Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA y determinista (cero llamadas a modelos): qué documentos, segmentos y entidades se ven afectados al pasar de unas versiones de ontología, semántica o gobierno a otras, con su certeza, lo incierto (que exige decisión de una persona), los conceptos nuevos y el reproceso necesario. «Sin impacto» solo aparece cuando se puede demostrar; el coste sale «No evaluado» si no está medido. No toca la KB. «reanalisis» lanza el reanálisis selectivo: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es aparte y no se hace por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».",
+       "descripcion": "Estado, planes e impacto de un cambio conceptual y reanálisis selectivo (SEE). «estado» y «plan» son SOLO LECTURA: el estado operativo de SEE en el ámbito (versión efectiva, planes, pendientes) y la vista de un plan ya calculado; importar, activar, publicar y revertir versiones NO se hacen por MCP. «impacto» es SOLO LECTURA y determinista (cero llamadas a modelos): qué documentos, segmentos y entidades se ven afectados al pasar de unas versiones de ontología, semántica o gobierno a otras, con su certeza, lo incierto (que exige decisión de una persona), los conceptos nuevos y el reproceso necesario. «Sin impacto» solo aparece cuando se puede demostrar; el coste sale «No evaluado» si no está medido. No toca la KB. «reanalisis» lanza el reanálisis selectivo: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es aparte y no se hace por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».",
        "parametros": [
         {
          "nombre": "accion",
@@ -928,9 +928,15 @@
         {
          "nombre": "confirmar",
          "obligatorio": false
+        },
+        {
+         "nombre": "plan_id",
+         "obligatorio": false
         }
        ],
        "acciones": [
+        "estado",
+        "plan",
         "impacto",
         "impacto_propuesta",
         "reanalisis"
@@ -2079,7 +2085,7 @@
       },
       {
        "nombre": "see",
-       "descripcion": "Impacto de un cambio conceptual y reanálisis selectivo (SEE). «impacto» es SOLO LECTURA y determinista (cero llamadas a modelos): qué documentos, segmentos y entidades se ven afectados al pasar de unas versiones de ontología, semántica o gobierno a otras, con su certeza, lo incierto (que exige decisión de una persona), los conceptos nuevos y el reproceso necesario. «Sin impacto» solo aparece cuando se puede demostrar; el coste sale «No evaluado» si no está medido. No toca la KB. «reanalisis» lanza el reanálisis selectivo: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es aparte y no se hace por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».",
+       "descripcion": "Estado, planes e impacto de un cambio conceptual y reanálisis selectivo (SEE). «estado» y «plan» son SOLO LECTURA: el estado operativo de SEE en el ámbito (versión efectiva, planes, pendientes) y la vista de un plan ya calculado; importar, activar, publicar y revertir versiones NO se hacen por MCP. «impacto» es SOLO LECTURA y determinista (cero llamadas a modelos): qué documentos, segmentos y entidades se ven afectados al pasar de unas versiones de ontología, semántica o gobierno a otras, con su certeza, lo incierto (que exige decisión de una persona), los conceptos nuevos y el reproceso necesario. «Sin impacto» solo aparece cuando se puede demostrar; el coste sale «No evaluado» si no está medido. No toca la KB. «reanalisis» lanza el reanálisis selectivo: tiene coste, va en DOS PASOS y la persona fija el límite en USD; activar la versión es aparte y no se hace por MCP. Si el servidor aún no ofrece el cálculo responde «No disponible».",
        "parametros": [
         {
          "nombre": "accion",
@@ -2108,9 +2114,15 @@
         {
          "nombre": "confirmar",
          "obligatorio": false
+        },
+        {
+         "nombre": "plan_id",
+         "obligatorio": false
         }
        ],
        "acciones": [
+        "estado",
+        "plan",
         "impacto",
         "impacto_propuesta",
         "reanalisis"

@@ -22,7 +22,7 @@ Todo es **aditivo y entra apagado** (C8). Con todo apagado, las dos listas de he
 | `kqe` · `decisiones` (C3, S02: `GET /knowledge/v1/kqe/decisiones`) | `MCP_KQE_DECISIONES` | quitarlo: responde «no activada» sin red |
 | Herramienta `calidad` (métricas, diagnóstico, errores, gasto) | `MCP_CALIDAD` | ídem |
 | `calidad` · `evaluacion` (CEE, S04; hoy 501) | `MCP_CEE` | ídem |
-| Herramienta `see`: `impacto` entre versiones (`GET /kb/v1/ontologia/impacto?ambito=&ref=&cand=`, contrato `see-impacto/1` de S03, solo lectura; 404/501 → «No disponible»), `impacto_propuesta` y reanálisis en dos pasos con límite de coste (S03; hoy 501) | `MCP_SEE` | ídem |
+| Herramienta `see`: `estado` (`GET /kb/v1/see/estado?ambito=`) y `plan` (`GET /kb/v1/see/planes/{plan_id}?ambito=`), SOLO lectura sobre la operativa de SEE de S03 (D-033; `kb-ontologia` o administración y ámbito legible, lo decide el servidor; 404/501 → «No disponible»); importar, activar, publicar y revertir no existen por MCP. Además: `impacto` entre versiones (`GET /kb/v1/ontologia/impacto?ambito=&ref=&cand=`, contrato `see-impacto/1` de S03, solo lectura; 404/501 → «No disponible»), `impacto_propuesta` y reanálisis en dos pasos con límite de coste (S03; hoy 501) | `MCP_SEE` | ídem |
 | Registro C6 `kortex-obs/1` por llamada (conocimiento recuperado y respuestas de Kortex; sin contenido) en `~/.kortex/observabilidad/mcp-c6.jsonl` | `MCP_OBSERVABILIDAD` | quitarlo: deja de escribir (el fichero se puede borrar) |
 
 - **Validación conceptual solo en DEV** («Laboratorio» pasa a llamarse así en textos y descripciones; la herramienta sigue siendo
