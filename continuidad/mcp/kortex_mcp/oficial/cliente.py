@@ -39,6 +39,9 @@ PATRONES = {
 ESTADOS_DOCUMENTO = ("EN_COLA", "EN_PROCESO", "PROCESADO", "FALLIDO", "FALLIDO_DEFINITIVO", "RETIRADO", "DUPLICADO", "CONTENEDOR")
 ESTADOS_CARGA = ("ABIERTA", "CERRADA", "EN_PROCESO", "COMPLETADA", "COMPLETADA_CON_ERRORES", "CANCELADA", "CADUCADA")
 MODOS = ("adaptativo", "control")
+# D-11 (alcance de trabajo de POST /consulta): mismo patrón y tope que el contrato (knowledge-api-v1.openapi.yaml, `alcance`)
+AMBITO_ALCANCE = re.compile(r"^[A-Za-z0-9_.-]{1,64}:[A-Za-z0-9_.-]{1,64}$")
+MAX_AMBITOS_ALCANCE = 50
 RUTA_KB = re.compile(r"^/(kb|knowledge)/v1/[A-Za-z0-9_./{}-]{1,200}$")
 
 
@@ -51,6 +54,24 @@ def validar(nombre: str, valor) -> str:
     if not PATRONES[nombre].fullmatch(v):
         raise PeticionInvalida(f"«{nombre}» no tiene un formato válido.")
     return v
+
+
+def alcance(ambitos=None) -> dict:
+    """D-11 · `alcance` de POST /consulta. Solo RESTRINGE: el servidor lo interseca con los permisos del token y declara en la respuesta
+    el ámbito efectivo. Con ámbitos («contrato:equipo», lista o «a,b») → {"modo": "AMBITOS", "ambitos": [...]}. Sin ámbitos →
+    {"modo": "MULTIAMBITO"}: todos los legibles de forma EXPLÍCITA (con KORTEX_FEATURE_ALCANCE_OBLIGATORIO el servidor rechaza la
+    consulta sin alcance si la persona lee más de un ámbito, 400 ALCANCE_REQUERIDO). Un ámbito mal formado se rechaza aquí, sin red:
+    nunca se interpreta como «todos»."""
+    if isinstance(ambitos, str):
+        ambitos = ambitos.split(",")
+    if ambitos is not None and not isinstance(ambitos, (list, tuple, set)):
+        raise PeticionInvalida("«alcance» debe ser una lista de ámbitos «contrato:equipo».")
+    lista = sorted({str(a).strip() for a in (ambitos or []) if str(a).strip()})
+    if not lista:
+        return {"modo": "MULTIAMBITO"}
+    if len(lista) > MAX_AMBITOS_ALCANCE or not all(AMBITO_ALCANCE.fullmatch(a) for a in lista):
+        raise PeticionInvalida(f"«alcance» debe ser una lista de ámbitos «contrato:equipo» (máximo {MAX_AMBITOS_ALCANCE}).")
+    return {"modo": "AMBITOS", "ambitos": lista}
 
 
 def _sin_identidad(datos: dict | None, donde: str) -> None:
@@ -192,11 +213,12 @@ class Cliente:
     def perfil(self) -> dict:
         return self.pedir("GET", "/me")
 
-    def consultar(self, pregunta: str, modo: str | None = None) -> dict:
+    def consultar(self, pregunta: str, modo: str | None = None, ambitos=None) -> dict:
+        """POST /consulta con `alcance` SIEMPRE explícito (D-11): `ambitos` restringe; sin ellos, MULTIAMBITO declarado."""
         p = str(pregunta or "").strip()
         if not 1 <= len(p) <= 4000:
             raise PeticionInvalida("La pregunta debe tener entre 1 y 4000 caracteres.")
-        cuerpo = {"pregunta": p}
+        cuerpo = {"pregunta": p, "alcance": alcance(ambitos)}
         if modo:
             if modo not in MODOS:
                 raise PeticionInvalida(f"modo debe ser uno de: {', '.join(MODOS)}.")

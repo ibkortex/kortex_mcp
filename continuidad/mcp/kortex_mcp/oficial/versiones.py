@@ -16,7 +16,10 @@ _plataforma: str | None = None
 def cliente() -> str:
     from .. import actualizacion
     v = actualizacion.local()
-    return f"{actualizacion.texto_version(v)} [{v}]" if v else "repositorio de desarrollo (sin VERSION.txt)"
+    if not v:
+        return "repositorio de desarrollo (sin VERSION.txt)"
+    e = actualizacion.etiqueta_local()
+    return (f"{e} · " if e else "") + f"{actualizacion.texto_version(v)} [{v}]"
 
 
 def anotar_plataforma(valor) -> None:

@@ -118,6 +118,19 @@ def local() -> str | None:
         return None
 
 
+def etiqueta_de_texto(t: str) -> str | None:
+    """VERSION.txt: «etiqueta: 1.0.0» (versión visible, desde 1.0.0 de PROD). No interviene en el antirretroceso."""
+    m = re.search(r"^etiqueta:\s*(\d{1,4}\.\d{1,4}\.\d{1,4})\s*$", t or "", re.M)
+    return m.group(1) if m else None
+
+
+def etiqueta_local() -> str | None:
+    try:
+        return etiqueta_de_texto((RAIZ / "VERSION.txt").read_text(encoding="utf-8"))
+    except OSError:
+        return None
+
+
 def mas_nueva(a: str | None, b: str | None) -> bool:
     """¿a es ESTRICTAMENTE posterior a b? Por la fecha y hora de empaquetado (los 13 primeros caracteres); en el mismo minuto no se
     considera posterior (nada de desempatar por el commit)."""

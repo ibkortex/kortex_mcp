@@ -67,6 +67,20 @@ ejemplo: «Con kortex, ¿qué documentos tengo y de qué tratan?». Explícale e
 - la sesión se renueva sola durante 30 días desde el login: cuando caduque, la herramienta lo dirá; que repita el paso 2 en su
   terminal con un código nuevo (no hace falta reiniciar el servidor).
 
+## Si no eres Claude Code (Kiro o VS Code)
+
+Haz los pasos 1 y 2 igual. **No** ejecutes el paso 3 (`-Paso activar` registra el MCP en Claude Code). En su lugar, registra el MCP
+por stdio en tu propia configuración de usuario, con las rutas reales de esta carpeta (en JSON, las barras invertidas van dobles), y
+solo con la entrada `kortex` (no toques las demás):
+
+- **Kiro**: `%USERPROFILE%\.kiro\settings\mcp.json` →
+  `{"mcpServers": {"kortex": {"command": "<carpeta>\\.venv\\Scripts\\python.exe", "args": ["<carpeta>\\mcp\\kortex.py"], "disabled": false}}}`
+- **VS Code**: el `mcp.json` de usuario (paleta → «MCP: Open User Configuration») →
+  `{"servers": {"kortex": {"type": "stdio", "command": "<carpeta>\\.venv\\Scripts\\python.exe", "args": ["<carpeta>\\mcp\\kortex.py"]}}}`
+
+Si el fichero ya existe, añade la entrada sin borrar el resto y enséñale a la persona el cambio antes de guardarlo. Después, que
+reinicie el servidor MCP desde su cliente y pruebe `quien_soy`.
+
 ## Desinstalar
 
 ```powershell

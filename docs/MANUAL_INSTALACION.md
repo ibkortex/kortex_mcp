@@ -1,7 +1,7 @@
 # Manual de instalación del MCP de Kortex
 
-Este manual explica cómo instalar el MCP de Kortex («kortex») en un equipo Windows para usarlo desde **Claude Code** o **Claude
-Desktop**, y qué hacer si ya lo tenías instalado. La configuración detallada está en la
+Este manual explica cómo instalar el MCP de Kortex («kortex», versión 1.0.0 en PROD) en un equipo Windows para usarlo desde
+**Claude Code**, **Claude Desktop**, **Kiro** o **VS Code**, y qué hacer si ya lo tenías instalado. Debian (Linux): próximamente. La configuración detallada está en la
 [guía de configuración](GUIA_CONFIGURACION.md).
 
 Las direcciones dependen del entorno y las da la web de Kortex (sección MCP) o el equipo de Kortex. En este documento aparecen como
@@ -48,6 +48,16 @@ Claude Code usa el MCP por HTTP local (`http://localhost:8765/mcp`, solo en tu e
 > Lee `INSTALAR_CON_CLAUDE_CODE.md` de esta carpeta y sigue las instrucciones para Claude Code para instalarme el MCP de Kortex.
 
 Te pedirá que hagas tú el login en una ventana de PowerShell aparte.
+
+**Opción A2 · Sin descargar nada antes.** En Claude Code (o en el chat de agente de Kiro), con cualquier carpeta de trabajo, pega el
+texto de instalación que da la web de Kortex (sección MCP, «Instalar con un prompt»). Es este, con la dirección del canal de tu
+entorno:
+
+> Instálame el MCP de Kortex en este equipo Windows. 1) Descarga `{{URL_CANAL}}/manifest.json` y toma de él `url` y `sha256`.
+> 2) Descarga el ZIP de esa `url` a `%USERPROFILE%\Downloads` y comprueba con `Get-FileHash -Algorithm SHA256` que la huella es
+> exactamente `sha256`; si no coincide, para y avísame. 3) Descomprímelo en `%USERPROFILE%` (crea `%USERPROFILE%\KortexMCP`).
+> 4) Lee `%USERPROFILE%\KortexMCP\INSTALAR_CON_CLAUDE_CODE.md` y sigue sus instrucciones para tu cliente. No me pidas la contraseña
+> ni los códigos: el login lo hago yo en mi terminal.
 
 **Opción B · A mano**, desde la carpeta del paquete en PowerShell:
 
@@ -96,50 +106,77 @@ Claude Desktop lanza el MCP por stdio.
 3. Cierra Claude Desktop del todo (también desde el icono de la bandeja) y vuelve a abrirlo. Las herramientas de Kortex aparecen en
    el selector de herramientas.
 
+## 4b. Instalar para Kiro
+
+Kiro lanza el MCP por stdio, igual que Claude Desktop.
+
+1. Haz los pasos 1 y 2 de la opción B (preparar y login).
+2. Abre (o crea) `%USERPROFILE%\.kiro\settings\mcp.json` —en Kiro: panel **MCP Servers → Open MCP Config (User)**— y añade:
+
+   ```json
+   {
+     "mcpServers": {
+       "kortex": {
+         "command": "C:\\Users\\<tu usuario>\\KortexMCP\\.venv\\Scripts\\python.exe",
+         "args": ["C:\\Users\\<tu usuario>\\KortexMCP\\mcp\\kortex.py"],
+         "disabled": false
+       }
+     }
+   }
+   ```
+
+3. Kiro reconecta solo al guardar; si no, **Retry** en el panel MCP Servers.
+
+## 4c. Instalar para VS Code (GitHub Copilot, modo agente)
+
+1. Haz los pasos 1 y 2 de la opción B (preparar y login).
+2. Paleta de comandos → **MCP: Open User Configuration** (`mcp.json`) y añade:
+
+   ```json
+   {
+     "servers": {
+       "kortex": {
+         "type": "stdio",
+         "command": "C:\\Users\\<tu usuario>\\KortexMCP\\.venv\\Scripts\\python.exe",
+         "args": ["C:\\Users\\<tu usuario>\\KortexMCP\\mcp\\kortex.py"]
+       }
+     }
+   }
+   ```
+
+3. Arráncalo con **Start** sobre la entrada `kortex` y elige sus herramientas en el modo agente de Copilot.
+
+## 4d. Debian (Linux): próximamente
+
+El MCP guarda la sesión cifrada con DPAPI, que solo existe en Windows. La versión para Debian (sesión cifrada con el llavero del
+sistema) está prevista; hasta entonces no lo instales en Linux.
+
 ## 5. Comprobar la instalación
 
 ```powershell
 & .\.venv\Scripts\python.exe .\mcp\kortex.py estado
 ```
 
-Muestra la sesión y, en líneas separadas, las tres versiones: la del **cliente MCP** (`AAAAMMDD.HHMM-<commit>`), la de la
+Muestra la sesión y, en líneas separadas, las tres versiones: la del **cliente MCP** (`1.0.0 · <fecha> [AAAAMMDD.HHMM-<commit>]`),
+la de la
 **plataforma Kortex** y la del **contrato** (`knowledge-api/1`). En Claude, la herramienta `quien_soy` enseña lo mismo con tus
 ámbitos. Con Claude Code, `kortex.py probar` comprueba además que el servidor local responde.
 
 ## 6. Si ya lo tenías instalado
 
-**No lo instales otra vez ni crees otra entrada en Claude.** El MCP que ya tienes se actualiza solo desde su carpeta, por su canal
-firmado, y conserva su nombre (`kortex`), su registro en Claude y sus rutas.
+**La instalación de la PoC no se actualiza a PROD: se reinstala** (decisión D-039). Tu MCP anterior solo confía en la clave de
+firma y en el canal de la PoC, y el de PROD solo en la clave de PROD. Sigue `docs/REINSTALACION_PROD.md`; en resumen:
 
-1. **Aviso.** Cuando hay una versión firmada nueva, las respuestas de Kortex lo indican. Pide a Claude «actualiza el MCP de Kortex»:
-   la herramienta `actualizar_mcp` comprueba la firma, la huella y que las dependencias no cambian, te enseña el resumen y, si dices
-   que sí, Windows te muestra un diálogo «Kortex · instalar actualización del MCP». Nada se instala sin ese «Sí».
-2. **Aplicarla.**
-   - Claude Code (HTTP local): el MCP se reinicia solo. Si la siguiente llamada falla por conexión, abre una sesión nueva.
-   - Claude Desktop (stdio), **solo la primera vez** que pasas al servicio oficial: tras aceptar, ejecuta una vez en PowerShell
-     (aplica la versión aceptada, con todas sus comprobaciones, y termina) y reinicia Claude Desktop:
+1. `logout` en la instalación anterior y renómbrala (por ejemplo, `KortexMCP_anterior`) para poder volver.
+2. Descarga el ZIP de PROD desde `{{URL_WEB}}` (sección MCP), comprueba su SHA-256 y descomprímelo en la misma ruta de antes.
+3. Pasos 1 y 2 de la opción B (preparar y login con tu cuenta de PROD y su aplicación de autenticación).
+4. Claude Code: `instalar.ps1 -Paso activar`. Claude Desktop, Kiro o VS Code: la entrada `kortex` que ya tenías sigue valiendo si la
+   ruta es la misma.
+5. `kortex.py estado`: en «claves» debe aparecer **solo** `kortex-prod-mcp-1`.
 
-     ```powershell
-     $null | & "<carpeta>\.venv\Scripts\python.exe" "<carpeta>\mcp\kortex.py" serve
-     ```
-
-     Las versiones siguientes se aplican solas al arrancar.
-3. **Login oficial.** Tu sesión anterior no vale en el servicio oficial: el MCP te lo dirá con la orden exacta. Haz el login con tu
-   cuenta oficial (la de `{{URL_WEB}}`, con su aplicación de autenticación):
-
-   ```powershell
-   & "<carpeta>\.venv\Scripts\python.exe" "<carpeta>\mcp\kortex.py" login
-   ```
-
-   Al terminar, la sesión anterior se revoca y se borra. No hace falta reiniciar Claude.
-4. **Si algo va mal**, la actualización vuelve sola a la versión anterior. También puedes volver tú:
-
-   ```powershell
-   & "<carpeta>\.venv\Scripts\python.exe" "<carpeta>\mcp\kortex.py" volver-atras
-   ```
-
-Las instalaciones cuyo entorno de Python es anterior a 3.14 siguen funcionando con la actualización; pasar a 3.14 requiere una
-reinstalación planificada con el equipo de Kortex.
+**Desde la 1.0.0, las versiones nuevas llegan solas**: las respuestas avisan, pides «actualiza el MCP de Kortex», `actualizar_mcp`
+comprueba firma, huella y dependencias, y nada se instala sin tu «Sí» en el diálogo de Windows. Si algo falla, vuelve sola a la
+anterior; también puedes volver tú con `kortex.py volver-atras`.
 
 ## 7. Desinstalar
 
@@ -149,5 +186,6 @@ claude mcp remove kortex --scope user                                         # 
 schtasks /Delete /TN "Kortex MCP" /F                                          # si se creó la tarea de inicio
 ```
 
-En Claude Desktop, quita la entrada `kortex` de `claude_desktop_config.json`. Después, borra la carpeta del paquete y
+En Claude Desktop, Kiro o VS Code, quita la entrada `kortex` de su configuración (`claude_desktop_config.json`,
+`.kiro\settings\mcp.json` o el `mcp.json` de usuario). Después, borra la carpeta del paquete y
 `%USERPROFILE%\.kortex`.
