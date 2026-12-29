@@ -119,9 +119,13 @@ def fecha_de(ref: str | None, fecha: str | None) -> dt.datetime:
     return dt.datetime.fromtimestamp(marca, dt.timezone.utc)
 
 
-def version_txt(version: str, commit: str, cuando: dt.datetime) -> bytes:
+ETIQUETA_RX = re.compile(r"^\d{1,4}\.\d{1,4}\.\d{1,4}$")
+
+
+def version_txt(version: str, commit: str, cuando: dt.datetime, etiqueta: str | None = None) -> bytes:
+    """`version` (AAAAMMDD.HHMM-<commit>) sigue decidiendo el antirretroceso; `etiqueta` (X.Y.Z) es solo el nombre que ve la persona."""
     return (f"Kortex MCP · commit {commit[:12]} · empaquetado {cuando:%d/%m/%Y %H:%M} UTC (fecha del commit)\n"
-            f"version: {version}\ncommit: {commit}\n").encode("utf-8")
+            f"version: {version}\ncommit: {commit}\n" + (f"etiqueta: {etiqueta}\n" if etiqueta else "")).encode("utf-8")
 
 
 def zip_reproducible(ficheros: dict[str, bytes], cuando: dt.datetime) -> bytes:
@@ -149,7 +153,9 @@ def config_de_canal(canal: str, canales: Path = CANALES) -> Path:
 
 
 def construir(cfg: dict, kid: str, ref: str | None = "HEAD", fecha: str | None = None, novedades=(), salida: Path | None = None,
-              commit: str | None = None, canal: str | None = None) -> dict:
+              commit: str | None = None, canal: str | None = None, etiqueta: str | None = None) -> dict:
+    if etiqueta is not None and not ETIQUETA_RX.fullmatch(etiqueta):
+        raise Error(f"etiqueta con formato no válido (X.Y.Z): «{etiqueta}»")
     dist_json, dist, pub = comprobar_config(cfg, kid)
     if ref is not None:
         commit = git("rev-parse", ref)                # el código sale del commit, no del árbol: los cambios locales no entran
@@ -163,14 +169,14 @@ def construir(cfg: dict, kid: str, ref: str | None = "HEAD", fecha: str | None =
         raise Error("falta el lanzador mcp/kortex.py o el paquete mcp/kortex_mcp")
     cuando = fecha_de(ref, fecha)
     version = f"{cuando:%Y%m%d.%H%M}-{commit[:12]}"
-    ficheros["VERSION.txt"] = version_txt(version, commit, cuando)
+    ficheros["VERSION.txt"] = version_txt(version, commit, cuando, etiqueta)
     ficheros["mcp/kortex_mcp/distribucion.json"] = (json.dumps(dist_json, ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode()
     datos = zip_reproducible(ficheros, cuando)
     nombre = f"KortexMCP_{version}.zip"
     url = str(pub["url_paquetes"]) + nombre
     nov = [str(x).strip()[:160] for x in novedades if str(x).strip()][:5]
     manifiesto = {"esquema": "kortex-mcp-manifest/2", "kid": kid, "version": version, "publicada": f"{cuando:%Y-%m-%dT%H:%M:%SZ}",
-                  "url": url, "sha256": hashlib.sha256(datos).hexdigest(), "tamano": len(datos), "origen": {"commit": commit},
+                  "url": url, "sha256": hashlib.sha256(datos).hexdigest(), "tamano": len(datos), "origen": {"commit": commit, **({"etiqueta": etiqueta} if etiqueta else {})},
                   "novedades": nov}
     m_bytes = json.dumps(manifiesto, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     if len(m_bytes) > MAX_MANIFIESTO:
@@ -245,6 +251,7 @@ def main(argv=None) -> int:
     ap.add_argument("--arbol", action="store_true", help="SOLO pruebas locales: el código del árbol de trabajo, no de un commit")
     ap.add_argument("--fecha", default=None, help="AAAAMMDD.HHMM (por defecto, la del commit en UTC)")
     ap.add_argument("--novedad", action="append", default=[])
+    ap.add_argument("--etiqueta", default=None, help="versión visible X.Y.Z (p. ej. 1.0.0); el antirretroceso sigue por fecha y hora")
     ap.add_argument("--salida", type=Path, default=RAIZ / "continuidad" / "_construccion")
     a = ap.parse_args(argv)
     try:
@@ -255,7 +262,7 @@ def main(argv=None) -> int:
         else:
             fichero = RAIZ / "continuidad" / "distribucion.local.json"
         cfg = json.loads(fichero.read_text(encoding="utf-8"))
-        o = construir(cfg, a.kid, None if a.arbol else a.ref, a.fecha, a.novedad, a.salida, canal=a.canal)
+        o = construir(cfg, a.kid, None if a.arbol else a.ref, a.fecha, a.novedad, a.salida, canal=a.canal, etiqueta=a.etiqueta)
     except (Error, OSError, ValueError) as e:
         print(f"✗ {e}", file=sys.stderr)
         return 1

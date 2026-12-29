@@ -89,3 +89,24 @@ def test_no_construye_si_cambian_las_dependencias(claves, monkeypatch):
     monkeypatch.setattr(B, "ficheros_de", con_cambio)
     with pytest.raises(B.Error, match="REQUIERE_REINSTALACION"):
         B.construir(config(claves), "prueba-poc", ref="HEAD", fecha="20261222.0900")
+
+
+def test_etiqueta_visible_1_0_0_sin_tocar_el_antirretroceso(claves, tmp_path):
+    """PROD 1.0.0: la etiqueta X.Y.Z viaja en VERSION.txt y en origen.etiqueta; la versión que decide el antirretroceso sigue siendo
+    AAAAMMDD.HHMM-<commit> y el verificador acepta el manifiesto igual."""
+    o = B.construir(config(claves), "prueba-oficial", ref="HEAD", fecha="20261229.1200", salida=tmp_path, etiqueta="1.0.0")
+    m = json.loads(o["_manifiesto"])
+    assert m["origen"]["etiqueta"] == "1.0.0" and m["version"].startswith("20261229.1200-")
+    z = zipfile.ZipFile(io.BytesIO(o["_zip"]))
+    texto = z.read("KortexMCP/VERSION.txt").decode("utf-8")
+    assert "etiqueta: 1.0.0" in texto and f"version: {m['version']}" in texto
+    from kortex_mcp import actualizacion as A
+    assert A.version_de_texto(texto) == m["version"] and A.etiqueta_de_texto(texto) == "1.0.0"
+    assert A.etiqueta_de_texto("version: 20261229.1200-abcdef1\n") is None
+    d = tmp_path / o["version"]
+    salida = V.verificar(d / o["zip"], o["_manifiesto"], firmar(claves["oficial"], o["_manifiesto"]))
+    assert "prueba-oficial" in salida[0]
+    sin = B.construir(config(claves), "prueba-oficial", ref="HEAD", fecha="20261229.1200")
+    assert "etiqueta" not in json.loads(sin["_manifiesto"])["origen"]                    # sin --etiqueta, el formato de siempre
+    with pytest.raises(B.Error, match="etiqueta"):
+        B.construir(config(claves), "prueba-oficial", ref="HEAD", fecha="20261229.1200", etiqueta="1.0")

@@ -11,6 +11,15 @@ Kortex (fichero `VERSION`, cabecera `X-Kortex-Release`) ni la del contrato de la
 Las fechas y los commits salen del historial de git (`git log`, `git tag`). «Sin publicar» significa que existe en el repositorio
 pero no se ha distribuido a nadie.
 
+## PROD 1.0.0 · etiqueta visible y manual (rama `evo/s07-mcp-prod-1.0.0`, sobre la de D-11) — línea instalada, sin publicar
+
+- `construir_puente.py --etiqueta 1.0.0`: la versión visible viaja en `VERSION.txt` (`etiqueta: 1.0.0`) y en `origen.etiqueta` del
+  manifiesto. El antirretroceso **no cambia**: sigue comparando `AAAAMMDD.HHMM-<commit>`. `quien_soy` y `estado` muestran
+  «1.0.0 · <fecha> [<versión>]». Sin `--etiqueta`, el formato de siempre.
+- `docs/MANUAL_INSTALACION.md`: Kiro y VS Code (stdio), Debian «próximamente», instalación pegando un prompt (descarga del canal y
+  comprobación de la huella) y reinstalación desde la PoC (D-039) en lugar de la actualización in situ.
+- `INSTALAR_CON_CLAUDE_CODE.md` (viaja en el ZIP): qué hacer si quien instala es Kiro o VS Code.
+
 ## D-11 · alcance en `consultar` (rama `evo/s07-alcance-d11`) — afecta a los dos clientes, sin publicar
 
 PROD tiene `KORTEX_FEATURE_ALCANCE_OBLIGATORIO=1` en la función `api` (GO 27/12/2026). Sin este cambio, `POST /knowledge/v1/consulta`
