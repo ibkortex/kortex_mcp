@@ -146,15 +146,17 @@ def registrar(srv: MCPServer, fabrica=None) -> MCPServer:
         return formato.perfil(c.cliente.perfil())
 
     @herramienta()
-    def consultar(pregunta: str, modo: str | None = None) -> str:
+    def consultar(pregunta: str, modo: str | None = None, alcance: list[str] | None = None) -> str:
         """Pregunta a Kortex sobre la documentación que puedes leer. Devuelve la respuesta con sus citas literales
         [documento segmento]; si la documentación no lo respalda, Kortex se abstiene y lo dice.
 
         Args:
             pregunta: la pregunta en lenguaje natural (1 a 4000 caracteres).
             modo: opcional, «adaptativo» (por defecto del servidor) o «control».
+            alcance: opcional, ámbitos «contrato:equipo» en los que preguntar (los de perfil). Sin alcance se pregunta en todos
+                los ámbitos que puedes leer, de forma explícita, y la respuesta dice en cuáles.
         """
-        return formato.consulta(c.cliente.consultar(pregunta, modo))
+        return formato.consulta(c.cliente.consultar(pregunta, modo, alcance))
 
     @herramienta()
     def ver_evidencia(documento: str, segmento: str | None = None) -> str:

@@ -34,8 +34,24 @@ def citas(r: dict) -> list[dict]:
     return out
 
 
+def alcance_consulta(r: dict) -> str | None:
+    """D-11 · lo que el servidor declara en `alcance` (ámbito EFECTIVO de la consulta) y los ámbitos en actualización (CR-2)."""
+    a = r.get("alcance")
+    if not isinstance(a, dict):
+        return None
+    efectivo = [str(x) for x in (a.get("efectivo") or [])]
+    partes = [f"Ámbitos consultados: {', '.join(efectivo) if efectivo else 'ninguno'}"
+              + (" (todos los que puedes leer)" if a.get("modo") in ("MULTIAMBITO", "IMPLICITO") else "")]
+    if a.get("excluidos"):
+        partes.append(f"sin permiso o inexistentes: {', '.join(str(x) for x in a['excluidos'])}")
+    if r.get("en_actualizacion"):
+        partes.append(f"en actualización, no consultados: {', '.join(str(x) for x in r['en_actualizacion'])}")
+    return "(" + "; ".join(partes) + ".)"
+
+
 def consulta(r: dict) -> str:
-    """Respuesta consulta-v1 → texto: respuesta (o abstención con su motivo) y las citas literales que la respaldan."""
+    """Respuesta consulta-v1 → texto: respuesta (o abstención con su motivo), las citas literales que la respaldan y el alcance."""
+    al = alcance_consulta(r)
     resp = r.get("respuesta") or {}
     texto = str(resp.get("texto") or "").strip()
     if resp.get("abstencion"):
@@ -45,6 +61,8 @@ def consulta(r: dict) -> str:
         if texto:
             lineas.append(texto)
         lineas.append("No completes la respuesta con conocimiento propio presentándolo como si fuera de la documentación.")
+        if al:
+            lineas.append(al)
         return "\n".join(lineas)
     lista = citas(r)
     usadas = [c for c in lista if _clave_cita(c) in texto] or lista
@@ -59,6 +77,8 @@ def consulta(r: dict) -> str:
                    "compruébalas con ver_evidencia antes de darlas por buenas.")
     if r.get("version_kb") is not None:
         out.append(f"(versión de la KB: {r['version_kb']})")
+    if al:
+        out.append(al)
     return "\n".join(out)
 
 

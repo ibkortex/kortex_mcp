@@ -25,8 +25,14 @@ def _comunes(req):
 
 @pytest.mark.parametrize("llamada, metodo, ruta, params, cuerpo", [
     (lambda c: c.perfil(), "GET", "/me", {}, None),
-    (lambda c: c.consultar("¿Cómo se cierra un aviso?"), "POST", "/consulta", {}, {"pregunta": "¿Cómo se cierra un aviso?"}),
-    (lambda c: c.consultar("x", "control"), "POST", "/consulta", {}, {"pregunta": "x", "modo": "control"}),
+    (lambda c: c.consultar("¿Cómo se cierra un aviso?"), "POST", "/consulta", {}, {"pregunta": "¿Cómo se cierra un aviso?", "alcance": {"modo": "MULTIAMBITO"}}),
+    (lambda c: c.consultar("x", "control"), "POST", "/consulta", {}, {"pregunta": "x", "modo": "control", "alcance": {"modo": "MULTIAMBITO"}}),
+    # D-11: alcance explícito; lista ordenada y sin repetidos, también desde «a,b»; vacío = MULTIAMBITO declarado
+    (lambda c: c.consultar("x", ambitos=["C-B:T-2", "C-A:T-1", "C-B:T-2"]), "POST", "/consulta", {},
+     {"pregunta": "x", "alcance": {"modo": "AMBITOS", "ambitos": ["C-A:T-1", "C-B:T-2"]}}),
+    (lambda c: c.consultar("x", ambitos=" C-REDES:EVAL.1 , "), "POST", "/consulta", {},
+     {"pregunta": "x", "alcance": {"modo": "AMBITOS", "ambitos": ["C-REDES:EVAL.1"]}}),
+    (lambda c: c.consultar("x", ambitos=[]), "POST", "/consulta", {}, {"pregunta": "x", "alcance": {"modo": "MULTIAMBITO"}}),
     (lambda c: c.evidencias("DOC-0001", "s-0007"), "GET", "/documentos/DOC-0001/segmentos", {"segmento": "s-0007"}, None),
     (lambda c: c.estructuras(entidad="EN-0123abcd"), "GET", "/estructuras", {"entidad": "EN-0123abcd"}, None),
     (lambda c: c.estructuras(id="EST-1"), "GET", "/estructuras", {"id": "EST-1"}, None),
@@ -78,6 +84,10 @@ def test_rechaza_campos_de_identidad_antes_de_la_red(cliente, backend, campo):
     lambda c: c.consultar(""),
     lambda c: c.consultar("x" * 4001),
     lambda c: c.consultar("x", "otro"),
+    lambda c: c.consultar("x", ambitos=["sin-dos-puntos"]),                 # D-11: nunca se interpreta como «todos»
+    lambda c: c.consultar("x", ambitos=["C-A:T-1", "C-A:../x"]),
+    lambda c: c.consultar("x", ambitos=[f"C-A:T-{i}" for i in range(51)]),
+    lambda c: c.consultar("x", ambitos={"modo": "MULTIAMBITO"}),
     lambda c: c.estructuras(),
     lambda c: c.responder_duda("0123abcd", "corta", texto="x"),
     lambda c: c.responder_duda("0123abcd", "mcp-clave-123456"),

@@ -71,7 +71,30 @@ def test_consultar_devuelve_respuesta_y_citas(srv, backend):
     assert not error
     assert "jefe de turno [Manual-Cierre s-0003]" in texto
     assert "[Manual-Cierre s-0003] «El cierre lo aprueba el jefe de turno.»" in texto
-    assert json.loads(backend.ultima.content) == {"pregunta": "¿Quién aprueba el cierre?"}
+    assert json.loads(backend.ultima.content) == {"pregunta": "¿Quién aprueba el cierre?", "alcance": {"modo": "MULTIAMBITO"}}
+
+
+def test_consultar_con_alcance_d11_y_ambito_efectivo_en_la_respuesta(srv, backend):
+    r = {**CONSULTA_V1, "alcance": {"version": "d11-alcance/1", "modo": "AMBITOS", "solicitado": ["c1:e1", "c9:e9"], "agente": None,
+                                    "efectivo": ["c1:e1"], "excluidos": ["c9:e9"]}, "en_actualizacion": ["c1:e2"]}
+    backend.respuestas[("POST", "/knowledge/v1/consulta")] = httpx.Response(200, json=r)
+    texto, error = _llamar(srv, "consultar", {"pregunta": "x", "alcance": ["c9:e9", "c1:e1"]})
+    assert not error
+    assert json.loads(backend.ultima.content) == {"pregunta": "x", "alcance": {"modo": "AMBITOS", "ambitos": ["c1:e1", "c9:e9"]}}
+    assert "Ámbitos consultados: c1:e1" in texto and "sin permiso o inexistentes: c9:e9" in texto
+    assert "en actualización, no consultados: c1:e2" in texto
+
+
+def test_consultar_alcance_mal_formado_no_toca_la_red(srv, backend):
+    _, error = _llamar(srv, "consultar", {"pregunta": "x", "alcance": ["todo"]})
+    assert error and backend.peticiones == []
+
+
+def test_consultar_alcance_requerido_se_explica(srv, backend):
+    backend.respuestas[("POST", "/knowledge/v1/consulta")] = httpx.Response(
+        400, json={"error": "ALCANCE_REQUERIDO", "mensaje": "indica el ámbito de trabajo"})
+    texto, error = _llamar(srv, "consultar", {"pregunta": "x"})
+    assert "ALCANCE_REQUERIDO" in texto
 
 
 def test_consultar_abstencion(srv, backend):

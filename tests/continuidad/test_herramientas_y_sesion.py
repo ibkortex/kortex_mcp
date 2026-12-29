@@ -150,9 +150,24 @@ def test_consultar_conserva_parametros_y_usa_el_contrato(herramientas):
     texto, error = herramientas.llamar("consultar", pregunta="¿Cómo se da de alta?", colecciones=["c1"], k=5, kb=False)
     assert not error and "[DOC-0001 s-0001]" in texto and "Paso uno" in texto and "no usa: colecciones, k, kb=false" in texto
     metodo, url, kw = herramientas.http.peticiones[-1]
-    assert (metodo, url) == ("POST", K + "/consulta") and kw["json"] == {"pregunta": "¿Cómo se da de alta?"}
+    assert (metodo, url) == ("POST", K + "/consulta") and kw["json"] == {"pregunta": "¿Cómo se da de alta?", "alcance": {"modo": "MULTIAMBITO"}}
     assert kw["headers"]["Authorization"] == "Bearer token-oficial" and kw["allow_redirects"] is False
     assert versiones.plataforma() == "1.0.0"
+
+
+def test_consultar_alcance_d11_equipo_a_ambito(herramientas):
+    texto, error = herramientas.llamar("consultar", pregunta="x", alcance=["T-UNO", "C-EJ:T-DOS"])
+    assert not error
+    metodo, url, kw = herramientas.http.peticiones[-1]
+    assert (metodo, url) == ("POST", K + "/consulta")
+    assert kw["json"] == {"pregunta": "x", "alcance": {"modo": "AMBITOS", "ambitos": ["C-EJ:T-DOS", "C-EJ:T-UNO"]}}
+
+
+def test_consultar_alcance_d11_equipo_ajeno_no_amplia_a_todos(herramientas):
+    antes = len(herramientas.http.peticiones)
+    texto, _ = herramientas.llamar("consultar", pregunta="x", alcance=["T-NINGUNO"])
+    assert texto.startswith("No se ha consultado nada") and "T-NINGUNO" in texto
+    assert not [p for p in herramientas.http.peticiones[antes:] if p[0] == "POST"]
 
 
 def test_documentos_equipo_a_ambito_y_filtros(herramientas):

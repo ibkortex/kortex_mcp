@@ -271,7 +271,7 @@ def test_el_canal_solo_viaja_con_su_interruptor_y_solo_el_nombre(srv, cliente, b
     srv2 = server.crear_servidor(True, fabrica=lambda: cliente)
     _llamar(srv2, "consultar", pregunta="algo privado")
     req = [r for r in backend.peticiones if r.url.path.endswith("/consulta")][-1]
-    assert req.headers["x-kortex-canal"] == "MCP" and json.loads(req.content) == {"pregunta": "algo privado"}
+    assert req.headers["x-kortex-canal"] == "MCP" and json.loads(req.content) == {"pregunta": "algo privado", "alcance": {"modo": "MULTIAMBITO"}}
     backend.respuestas[("GET", f"{K}/dudas")] = _ok({"dudas": []})
     _llamar(srv2, "dudas")
     assert "x-kortex-canal" not in backend.peticiones[-1].headers                      # solo en la consulta

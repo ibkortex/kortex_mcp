@@ -11,6 +11,20 @@ Kortex (fichero `VERSION`, cabecera `X-Kortex-Release`) ni la del contrato de la
 Las fechas y los commits salen del historial de git (`git log`, `git tag`). «Sin publicar» significa que existe en el repositorio
 pero no se ha distribuido a nadie.
 
+## D-11 · alcance en `consultar` (rama `evo/s07-alcance-d11`) — afecta a los dos clientes, sin publicar
+
+PROD tiene `KORTEX_FEATURE_ALCANCE_OBLIGATORIO=1` en la función `api` (GO 27/12/2026). Sin este cambio, `POST /knowledge/v1/consulta`
+sin `alcance` responde 400 `ALCANCE_REQUERIDO` a quien lee más de un ámbito, y `consultar` falla.
+
+- El cliente envía **siempre** un `alcance` explícito: `{"modo": "AMBITOS", "ambitos": [...]}` si se indican ámbitos y
+  `{"modo": "MULTIAMBITO"}` (todos los legibles, declarado) si no. El servidor lo interseca con los permisos del token: nunca amplía.
+- `consultar` gana el parámetro opcional `alcance` (lista de «contrato:equipo»). En la línea instalada también vale el equipo, que se
+  resuelve con `/me`; un equipo ajeno o ambiguo **no** se consulta (nunca cae a «todos»).
+- Validación local con el patrón y el tope del contrato (≤ 50); un ámbito mal formado no toca la red.
+- La respuesta enseña el ámbito efectivo, los excluidos y los que están en actualización (CR-2).
+- Sin interruptor: el cuerpo nuevo es el del contrato `knowledge-api/1` actual y vale con y sin `ALCANCE_OBLIGATORIO` en un servidor
+  que ya trae D-11 (PROD sí). No se ha probado contra un servidor anterior a D-11.
+
 ## Programa de evolución (rama `evo/s07-mcp-agentcore`, S07) — afecta a los dos clientes, sin publicar
 
 Todo es **aditivo y entra apagado** (C8). Con todo apagado, las dos listas de herramientas son exactamente las de R0
