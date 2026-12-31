@@ -29,7 +29,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from .. import release
-from . import c6, config, formato, kb, ontologia
+from . import administracion, c6, config, formato, kb, ontologia
 from .cliente import Cliente
 from .sesion import ORDEN_LOGIN, Almacen, ErrorKortex, vigente
 
@@ -53,7 +53,8 @@ SIN_SESION = ("No hay sesión de Kortex en este equipo (o ha caducado: dura 30 d
 def instrucciones() -> str:
     """Instrucciones al modelo: las de siempre y, si hay herramientas de conocimiento/calidad activadas, su cláusula (C6)."""
     kb_activo = any(kb.interruptor_activo(n, config.funciones()) for n in kb.INTERRUPTORES[:5])
-    return INSTRUCCIONES + (kb.INSTRUCCIONES if kb_activo else "")
+    adm_activo = any(kb.interruptor_activo(n, config.funciones()) for n in administracion.INTERRUPTORES)
+    return INSTRUCCIONES + (kb.INSTRUCCIONES if kb_activo else "") + (administracion.INSTRUCCIONES if adm_activo else "")
 
 
 def _activa(nombre: str) -> bool:
@@ -247,6 +248,7 @@ def registrar(srv: MCPServer, fabrica=None) -> MCPServer:
     ontologia.registrar(srv, herramienta, lambda: c.cliente, lambda: config.base() / "ontologia", ErrorKortex,
                         experimentacion=lambda: ontologia.experimentacion_permitida(config.entorno_nombre()))
     kb.registrar(srv, herramienta, lambda: c.cliente, lambda: config.base() / "ontologia", ErrorKortex, _activa)
+    administracion.registrar(srv, herramienta, lambda: c.cliente, lambda: config.base() / "ontologia", ErrorKortex, _activa)
     return srv
 
 

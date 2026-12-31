@@ -28,7 +28,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from . import distribucion
-from .oficial import c6, formato, kb, ontologia, versiones
+from .oficial import administracion, c6, formato, kb, ontologia, versiones
 from .oficial.sesion import Almacen, ErrorKortex, SesionCaducada, mensaje_sin_sesion, sesiones_poc, usuario_visible, vigente
 
 LECTURA = ToolAnnotations(read_only_hint=True, open_world_hint=True)
@@ -92,7 +92,8 @@ def _entorno() -> str:
 
 
 def instrucciones() -> str:
-    return INSTRUCCIONES + (kb.INSTRUCCIONES if any(_activa(n) for n in kb.INTERRUPTORES[:5]) else "")
+    return (INSTRUCCIONES + (kb.INSTRUCCIONES if any(_activa(n) for n in kb.INTERRUPTORES[:5]) else "")
+            + (administracion.INSTRUCCIONES if any(_activa(n) for n in administracion.INTERRUPTORES) else ""))
 
 
 def clave_idempotencia(sub: str, duda: str, cuerpo: dict) -> str:
@@ -434,6 +435,7 @@ def crear(perfil: str = "consulta", fabrica=None) -> MCPServer:
     ontologia.registrar(srv, herramienta, lambda: c.cliente, lambda: carpeta() / "ontologia", ErrorKortex,
                         experimentacion=lambda: ontologia.experimentacion_permitida(_entorno()))
     kb.registrar(srv, herramienta, lambda: c.cliente, lambda: carpeta() / "ontologia", ErrorKortex, _activa)
+    administracion.registrar(srv, herramienta, lambda: c.cliente, lambda: carpeta() / "ontologia", ErrorKortex, _activa)
     return srv
 
 

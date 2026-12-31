@@ -92,11 +92,26 @@ def _ampliadas(todas_base: set, listar) -> list[dict]:
     out = []
     for t in _con_interruptores(listar):
         if t.name in todas_base or t.name not in kb.HERRAMIENTAS:
-            continue
+            continue  # (las de administración van en su propio perfil)
         sueltas = {a: n for (h, a), n in kb.ACCION_CON_INTERRUPTOR.items() if h == t.name}
         out.append(_herramienta(t, interruptor="KORTEX_FEATURE_" + kb.GRUPO[t.name],
                                 **({"acciones_con_interruptor_propio": {a: "KORTEX_FEATURE_" + n for a, n in sueltas.items()}} if sueltas else {})))
     return out
+
+
+def _administracion(todas_base: set, listar) -> list[dict]:
+    """Herramientas de administración funcional (escriben; apagadas por defecto), cada una con su interruptor."""
+    from mcps.kortex_mcp.conocimiento import administracion as adm
+    return [_herramienta(t, interruptor="KORTEX_FEATURE_" + adm.GRUPO[t.name])
+            for t in _con_interruptores(listar) if t.name not in todas_base and t.name in adm.HERRAMIENTAS]
+
+
+def _perfil_administracion(herramientas: list[dict]) -> dict:
+    return {"id": "administracion_funcional", "nombre": "Administración funcional (escribe; apagado por defecto)",
+            "requiere": ("Login oficial, el interruptor KORTEX_FEATURE_MCP_ADMIN_<X> de cada herramienta y los permisos del servidor "
+                         "(grupo kb-ontologia o admin, rol por ámbito). Toda escritura va en dos pasos con previsualización; "
+                         "el servidor decide permisos, segregación de funciones y auditoría"),
+            "herramientas": herramientas}
 
 
 def _oficial() -> dict:
@@ -123,6 +138,7 @@ def _oficial() -> dict:
              "requiere": "Login oficial: kortex-mcp login (usuario, contraseña y código TOTP). Los permisos los decide el servidor con tu sesión",
              "herramientas": [_herramienta(todas[n]) for n in login]},
             _perfil_ampliado(_ampliadas(set(todas), lambda: asyncio.run(server.crear_servidor(True).list_tools()))),
+            _perfil_administracion(_administracion(set(todas), lambda: asyncio.run(server.crear_servidor(True).list_tools()))),
         ],
     }
 
@@ -184,6 +200,7 @@ def _linea_instalada() -> dict:
             {"id": "oficiales", "nombre": "Herramientas del servicio oficial",
              "requiere": "Login oficial (el mismo)", "herramientas": oficiales},
             _perfil_ampliado(ampliadas),
+            _perfil_administracion(_administracion({t.name for t in herramientas}, lambda: asyncio.run(servidor.crear("consulta", fabrica=_SinServicio).list_tools()))),
         ],
     }
 
@@ -224,9 +241,10 @@ def _generar() -> dict:
         "no_ofrecido": [{"perfil": "admin",
                          "motivo": "La administración de la base de conocimiento no se ofrece por MCP: se hace en la web oficial."},
                         {"perfil": "ontology_manager_publicacion",
-                         "acciones": ["aprobar o rechazar una versión candidata", "publicar", "activar", "revertir una activación",
-                                      "definir KPIs"],
-                         "motivo": "Exigen la web oficial y autorización humana; por MCP solo se prepara la propuesta de publicación."}],
+                         "acciones": ["definir KPIs"],
+                         "motivo": ("Aprobar, rechazar, publicar, activar y revertir existen en la herramienta ontologia_admin (apagada por "
+                                    "defecto, en dos pasos y con la segregación del servidor). Definir KPIs sigue sin ofrecerse (en PROD "
+                                    "el catálogo es de solo lectura).")}],
     }
 
 

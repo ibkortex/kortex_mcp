@@ -33,7 +33,7 @@ def _herramientas(d: dict) -> dict:
     out = {}
     for c in d["clientes"]:
         for p in c["perfiles"]:
-            if p["id"] == "conocimiento_ampliado":
+            if p["id"] in ("conocimiento_ampliado", "administracion_funcional"):
                 continue
             for h in p["herramientas"]:
                 out[(c["id"], h["nombre"])] = ({x["nombre"]: x["obligatorio"] for x in h["parametros"]}, tuple(h.get("acciones") or ()))
@@ -67,6 +67,10 @@ def test_las_nuevas_herramientas_solo_estan_tras_su_interruptor(actual):
         assert {h["nombre"] for h in amp["herramientas"]} == {"conocimiento", "kqe", "calidad", "see"}
         assert all(h["interruptor"].startswith("KORTEX_FEATURE_MCP_") for h in amp["herramientas"])
     assert "KORTEX_FEATURE_MCP_OBSERVABILIDAD" in actual["interruptores"]["herramientas"]
+    for c in actual["clientes"]:                                       # la administración funcional escribe: perfil propio y apagada
+        adm = next(p for p in c["perfiles"] if p["id"] == "administracion_funcional")
+        assert {h["nombre"] for h in adm["herramientas"]} == {"ontologia_admin", "cargas"}
+        assert all(h["interruptor"].startswith("KORTEX_FEATURE_MCP_ADMIN_") and h["solo_lectura"] is False for h in adm["herramientas"])
     assert "KORTEX_EXPERIMENTACION_CONCEPTUAL=0" in actual["interruptores"]["validacion_conceptual"]
 
 

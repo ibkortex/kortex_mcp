@@ -10,7 +10,9 @@
    "KORTEX_FEATURE_MCP_CEE",
    "KORTEX_FEATURE_MCP_SEE",
    "KORTEX_FEATURE_MCP_OBSERVABILIDAD",
-   "KORTEX_FEATURE_MCP_EVALUACION_CONSULTAS"
+   "KORTEX_FEATURE_MCP_EVALUACION_CONSULTAS",
+   "KORTEX_FEATURE_MCP_ADMIN_ONTOLOGIA",
+   "KORTEX_FEATURE_MCP_ADMIN_DOCUMENTOS"
   ],
   "validacion_conceptual": "KORTEX_EXPERIMENTACION_CONCEPTUAL=0 rechaza laboratorio, el análisis conceptual y la publicación con experimento; en el entorno prod sin la variable también se rechaza",
   "observabilidad": "KORTEX_FEATURE_MCP_OBSERVABILIDAD escribe un registro C6 local por llamada, sin contenido"
@@ -938,6 +940,135 @@
        ],
        "solo_lectura": true,
        "interruptor": "KORTEX_FEATURE_MCP_SEE"
+      }
+     ]
+    },
+    {
+     "id": "administracion_funcional",
+     "nombre": "Administración funcional (escribe; apagado por defecto)",
+     "requiere": "Login oficial, el interruptor KORTEX_FEATURE_MCP_ADMIN_<X> de cada herramienta y los permisos del servidor (grupo kb-ontologia o admin, rol por ámbito). Toda escritura va en dos pasos con previsualización; el servidor decide permisos, segregación de funciones y auditoría",
+     "herramientas": [
+      {
+       "nombre": "ontologia_admin",
+       "descripcion": "Ciclo de vida de versiones conceptuales: aprobar o rechazar una propuesta de versión, publicarla, activarla y revertir la activación. Cada escritura va en DOS PASOS (previsualización → confirmar=<código>) y la decide el servidor con tu token: aprobar/rechazar exigen el grupo de mantenimiento conceptual y ser una persona distinta del autor; publicar, activar y revertir exigen administración. Publicar NO activa. Activar NO lanza reanálisis. En PROD, activar exige además un plan de impacto autorizado de SEE: si no existe, el servidor lo rechaza y no se cambia nada.",
+       "parametros": [
+        {
+         "nombre": "accion",
+         "obligatorio": true
+        },
+        {
+         "nombre": "propuesta",
+         "obligatorio": false
+        },
+        {
+         "nombre": "comentario",
+         "obligatorio": false
+        },
+        {
+         "nombre": "versiones",
+         "obligatorio": false
+        },
+        {
+         "nombre": "alcance",
+         "obligatorio": false
+        },
+        {
+         "nombre": "ambito",
+         "obligatorio": false
+        },
+        {
+         "nombre": "motivo",
+         "obligatorio": false
+        },
+        {
+         "nombre": "perfil",
+         "obligatorio": false
+        },
+        {
+         "nombre": "objeto",
+         "obligatorio": false
+        },
+        {
+         "nombre": "limite",
+         "obligatorio": false
+        },
+        {
+         "nombre": "confirmar",
+         "obligatorio": false
+        }
+       ],
+       "acciones": [
+        "estado",
+        "historial",
+        "aprobar",
+        "rechazar",
+        "publicar",
+        "activar",
+        "revertir_activacion"
+       ],
+       "solo_lectura": false,
+       "interruptor": "KORTEX_FEATURE_MCP_ADMIN_ONTOLOGIA"
+      },
+      {
+       "nombre": "cargas",
+       "descripcion": "Gestión de cargas de documentos con tu rol de contribuidor (o superior) en el ámbito: crear una carga, subir ficheros locales, cerrarla (admite los documentos al procesamiento CON MODELO: coste), cancelarla y reintentar documentos fallidos. Cada escritura va en DOS PASOS. Para ver el estado usa `estado_cargas` y `estado_documentos`.",
+       "parametros": [
+        {
+         "nombre": "accion",
+         "obligatorio": true
+        },
+        {
+         "nombre": "ambito",
+         "obligatorio": false
+        },
+        {
+         "nombre": "tipo",
+         "obligatorio": false
+        },
+        {
+         "nombre": "ficheros_previstos",
+         "obligatorio": false
+        },
+        {
+         "nombre": "descripcion",
+         "obligatorio": false
+        },
+        {
+         "nombre": "carga",
+         "obligatorio": false
+        },
+        {
+         "nombre": "fichero",
+         "obligatorio": false
+        },
+        {
+         "nombre": "documento",
+         "obligatorio": false
+        },
+        {
+         "nombre": "rutas",
+         "obligatorio": false
+        },
+        {
+         "nombre": "carpeta_destino",
+         "obligatorio": false
+        },
+        {
+         "nombre": "confirmar",
+         "obligatorio": false
+        }
+       ],
+       "acciones": [
+        "crear",
+        "subir",
+        "cerrar",
+        "cancelar",
+        "descartar",
+        "reintentar",
+        "reintentar_documento"
+       ],
+       "solo_lectura": false,
+       "interruptor": "KORTEX_FEATURE_MCP_ADMIN_DOCUMENTOS"
       }
      ]
     }
@@ -2118,6 +2249,135 @@
        "interruptor": "KORTEX_FEATURE_MCP_SEE"
       }
      ]
+    },
+    {
+     "id": "administracion_funcional",
+     "nombre": "Administración funcional (escribe; apagado por defecto)",
+     "requiere": "Login oficial, el interruptor KORTEX_FEATURE_MCP_ADMIN_<X> de cada herramienta y los permisos del servidor (grupo kb-ontologia o admin, rol por ámbito). Toda escritura va en dos pasos con previsualización; el servidor decide permisos, segregación de funciones y auditoría",
+     "herramientas": [
+      {
+       "nombre": "ontologia_admin",
+       "descripcion": "Ciclo de vida de versiones conceptuales: aprobar o rechazar una propuesta de versión, publicarla, activarla y revertir la activación. Cada escritura va en DOS PASOS (previsualización → confirmar=<código>) y la decide el servidor con tu token: aprobar/rechazar exigen el grupo de mantenimiento conceptual y ser una persona distinta del autor; publicar, activar y revertir exigen administración. Publicar NO activa. Activar NO lanza reanálisis. En PROD, activar exige además un plan de impacto autorizado de SEE: si no existe, el servidor lo rechaza y no se cambia nada.",
+       "parametros": [
+        {
+         "nombre": "accion",
+         "obligatorio": true
+        },
+        {
+         "nombre": "propuesta",
+         "obligatorio": false
+        },
+        {
+         "nombre": "comentario",
+         "obligatorio": false
+        },
+        {
+         "nombre": "versiones",
+         "obligatorio": false
+        },
+        {
+         "nombre": "alcance",
+         "obligatorio": false
+        },
+        {
+         "nombre": "ambito",
+         "obligatorio": false
+        },
+        {
+         "nombre": "motivo",
+         "obligatorio": false
+        },
+        {
+         "nombre": "perfil",
+         "obligatorio": false
+        },
+        {
+         "nombre": "objeto",
+         "obligatorio": false
+        },
+        {
+         "nombre": "limite",
+         "obligatorio": false
+        },
+        {
+         "nombre": "confirmar",
+         "obligatorio": false
+        }
+       ],
+       "acciones": [
+        "estado",
+        "historial",
+        "aprobar",
+        "rechazar",
+        "publicar",
+        "activar",
+        "revertir_activacion"
+       ],
+       "solo_lectura": false,
+       "interruptor": "KORTEX_FEATURE_MCP_ADMIN_ONTOLOGIA"
+      },
+      {
+       "nombre": "cargas",
+       "descripcion": "Gestión de cargas de documentos con tu rol de contribuidor (o superior) en el ámbito: crear una carga, subir ficheros locales, cerrarla (admite los documentos al procesamiento CON MODELO: coste), cancelarla y reintentar documentos fallidos. Cada escritura va en DOS PASOS. Para ver el estado usa `estado_cargas` y `estado_documentos`.",
+       "parametros": [
+        {
+         "nombre": "accion",
+         "obligatorio": true
+        },
+        {
+         "nombre": "ambito",
+         "obligatorio": false
+        },
+        {
+         "nombre": "tipo",
+         "obligatorio": false
+        },
+        {
+         "nombre": "ficheros_previstos",
+         "obligatorio": false
+        },
+        {
+         "nombre": "descripcion",
+         "obligatorio": false
+        },
+        {
+         "nombre": "carga",
+         "obligatorio": false
+        },
+        {
+         "nombre": "fichero",
+         "obligatorio": false
+        },
+        {
+         "nombre": "documento",
+         "obligatorio": false
+        },
+        {
+         "nombre": "rutas",
+         "obligatorio": false
+        },
+        {
+         "nombre": "carpeta_destino",
+         "obligatorio": false
+        },
+        {
+         "nombre": "confirmar",
+         "obligatorio": false
+        }
+       ],
+       "acciones": [
+        "crear",
+        "subir",
+        "cerrar",
+        "cancelar",
+        "descartar",
+        "reintentar",
+        "reintentar_documento"
+       ],
+       "solo_lectura": false,
+       "interruptor": "KORTEX_FEATURE_MCP_ADMIN_DOCUMENTOS"
+      }
+     ]
     }
    ]
   }
@@ -2130,13 +2390,9 @@
   {
    "perfil": "ontology_manager_publicacion",
    "acciones": [
-    "aprobar o rechazar una versión candidata",
-    "publicar",
-    "activar",
-    "revertir una activación",
     "definir KPIs"
    ],
-   "motivo": "Exigen la web oficial y autorización humana; por MCP solo se prepara la propuesta de publicación."
+   "motivo": "Aprobar, rechazar, publicar, activar y revertir existen en la herramienta ontologia_admin (apagada por defecto, en dos pasos y con la segregación del servidor). Definir KPIs sigue sin ofrecerse (en PROD el catálogo es de solo lectura)."
   }
  ]
 }
