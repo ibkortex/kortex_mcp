@@ -34,7 +34,7 @@ def _igual(nombre_oficial: str, nombre_puente: str):
 
 
 def test_los_modulos_comunes_son_identicos():
-    for f in ("kb.py", "c6.py", "ontologia.py"):
+    for f in ("kb.py", "c6.py", "ontologia.py", "administracion.py"):
         assert _igual(f, f), f"{f} debe ser idéntico en mcps/…/conocimiento y continuidad/…/oficial"
 
 
@@ -46,6 +46,18 @@ def _nombres(instalacion, monkeypatch=None):
 def test_apagado_por_defecto_la_lista_no_cambia(instalacion):
     n = _nombres(instalacion)
     assert not n & set(kb.HERRAMIENTAS) and {"quien_soy", "consultar", "catalogos", "laboratorio"} <= n
+
+
+def test_la_administracion_funcional_nace_apagada_y_la_enciende_la_configuracion_firmada(instalacion, claves, monkeypatch):
+    from kortex_mcp.oficial import administracion
+    assert not _nombres(instalacion) & set(administracion.HERRAMIENTAS)
+    monkeypatch.setenv("KORTEX_FEATURE_MCP_ADMIN_ONTOLOGIA", "1")
+    assert _nombres(instalacion) & set(administracion.HERRAMIENTAS) == {"ontologia_admin"}
+    monkeypatch.delenv("KORTEX_FEATURE_MCP_ADMIN_ONTOLOGIA")
+    d = distribucion_json(claves, funciones=["MCP_ADMIN_DOCUMENTOS"])
+    instalacion.dist.write_text(json.dumps(d), encoding="utf-8")
+    distribucion.olvidar()
+    assert _nombres(instalacion) & set(administracion.HERRAMIENTAS) == {"cargas"}
 
 
 def test_la_configuracion_firmada_enciende_interruptores(instalacion, claves):

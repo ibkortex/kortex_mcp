@@ -11,6 +11,28 @@ Kortex (fichero `VERSION`, cabecera `X-Kortex-Release`) ni la del contrato de la
 Las fechas y los commits salen del historial de git (`git log`, `git tag`). «Sin publicar» significa que existe en el repositorio
 pero no se ha distribuido a nadie.
 
+## Administración funcional por MCP (rama `admin/mcp-administracion-funcional`, sobre PROD 1.0.0) — afecta a los dos clientes, sin publicar
+
+Dos herramientas NUEVAS, **apagadas por defecto** (con todo apagado las listas son las de R0: `tests/test_compatibilidad_s07.py`), que solo
+llaman a rutas que el backend de PROD (`cd9ab2a`) ya tiene. No hay lógica de negocio ni API nuevas: el servidor decide permisos,
+segregación de funciones, auditoría y huellas; el interruptor del cliente es una capa más, no la barrera.
+
+| Herramienta | Interruptor (`KORTEX_FEATURE_<X>`) | Acciones |
+|---|---|---|
+| `ontologia_admin` | `MCP_ADMIN_ONTOLOGIA` | `estado`, `historial`, `aprobar`, `rechazar`, `publicar`, `activar`, `revertir_activacion` |
+| `cargas` | `MCP_ADMIN_DOCUMENTOS` | `crear`, `subir`, `cerrar`, `cancelar`, `descartar`, `reintentar`, `reintentar_documento` |
+
+- Toda escritura va en **dos pasos** (previsualización sin escribir → `confirmar=<código>` ligado a esa petición exacta y a ese día) y con
+  `Idempotency-Key`. Cerrar o reintentar una carga enseña antes el coste (envía documentos al procesamiento con modelo). Activar enseña las
+  versiones actuales y, con ámbito, el impacto `see-impacto/1` (solo lectura) y recuerda que no lanza reanálisis.
+- `aprobar`/`rechazar` envían `objetos_vistos` y `huella_version_aprobada` leídos de la ficha de la propuesta (lo mismo que hace la web). Publicar no activa.
+- Lo que sigue **sin** ofrecerse: definir KPIs (en PROD el catálogo es de solo lectura). Los tests de `NO_EXPUESTAS` de `publicacion` no cambian: aprobar,
+  publicar y activar viven en la herramienta nueva, no en `publicacion`.
+- `docs/herramientas.json` (perfil `administracion_funcional`) y `tools/herramientas.py` regenerados. Módulo nuevo `administracion.py`, idéntico en los dos
+  clientes (lo comprueba `tests/continuidad/test_kb_puente.py`). Sin dependencias nuevas.
+- Validado: 25 pruebas nuevas (`tests/conocimiento/test_administracion.py`) y E2E real contra PROD solo con borradores, ámbito de prueba y negativas
+  (`_cierre_e2e/evidencias/admin_mcp/`): el estado activo de PROD quedó idéntico.
+
 ## PROD 1.0.0 · etiqueta visible y manual (rama `evo/s07-mcp-prod-1.0.0`, sobre la de D-11) — línea instalada, sin publicar
 
 - `construir_puente.py --etiqueta 1.0.0`: la versión visible viaja en `VERSION.txt` (`etiqueta: 1.0.0`) y en `origen.etiqueta` del
